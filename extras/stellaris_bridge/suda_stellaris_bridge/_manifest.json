@@ -1,0 +1,39 @@
+{
+  "manifest_version": 2,
+  "id": "github.jinzuan.stellaris-bridge",
+  "version": "0.2.0",
+  "name": "Stellaris 桥（只读+可选写） | Suda Stellaris Bridge",
+  "description": "经宿主机 Yidhar stellaris-mcp HTTP 网关查看群星状态与查询；默认只读，allow_write + 网关 --allow-write 后可调用全部 stellaris_* 工具（含暂停/科研/事件/舰队/新局）。",
+  "author": {
+    "name": "Maimai Daily contributors (DSH-generated)",
+    "url": "https://github.com/jinzuan/maimai-daily"
+  },
+  "license": "MIT",
+  "urls": {
+    "repository": "https://github.com/jinzuan/maimai-daily",
+    "homepage": "https://github.com/jinzuan/maimai-daily",
+    "documentation": "https://github.com/jinzuan/maimai-daily/blob/main/extras/stellaris_bridge/README.md",
+    "issues": "https://github.com/jinzuan/maimai-daily/issues"
+  },
+  "host_application": {
+    "min_version": "1.4.0",
+    "max_version": "1.4.99"
+  },
+  "sdk": {
+    "min_version": "2.0.0",
+    "max_version": "2.99.99"
+  },
+  "dependencies": [],
+  "capabilities": [],
+  "i18n": {
+    "default_locale": "zh-CN"
+  },
+  "plugin_type": "tool",
+  "display": {
+    "icon": {
+      "type": "emoji",
+      "value": "🛸",
+      "background": "#EAF2FF"
+    }
+  }
+}

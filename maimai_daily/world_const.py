@@ -1,0 +1,19 @@
+"""世界共享常量（从 world.py 拆出，避免 mixin 循环导入）。"""
+WORN_SLOTS = ("head", "neck", "torso", "legs", "feet", "hands", "back")
+ACCESSORY_SLOTS = ("headwear", "earrings", "neck", "wrist_l", "wrist_r", "brooch")
+MAX_LAYER = 3
+CATALOG_TTL_DAYS = 30
+MAX_CATALOG = 500
+LEDGER_CAP = 500
+MAX_SCENES = 4096
+MAX_SCENE_DEPTH = 4
+MAX_OBJECTS = 40
+MAX_PLANTS = 8
+MAX_ACTIONS = 20
+MAX_LOOSE_ITEMS = 30
+SCENE_TIERS = ("city", "large", "small", "room")
+MAX_CITY_SCENES = 1
+MAX_LARGE_SCENES = 5
+MAX_SMALL_CHILDREN = 30
+MAX_CAMPUS_SMALL_CHILDREN = 50
+MAX_ROOMS_PER_SMALL = 20

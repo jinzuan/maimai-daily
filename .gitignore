@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+config.toml
+*.local.toml
+secret/
+token.txt
+*.pem
+life_state.json
+world.json

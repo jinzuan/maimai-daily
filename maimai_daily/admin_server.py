@@ -1,0 +1,409 @@
+"""只读本机后台：基于 status() + world.snapshot() 的仪表盘与 Bearer 鉴权 HTTP 服务。"""
+from __future__ import annotations
+
+import hmac
+import json
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import threading
+import time
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
+
+from maimai_daily.world import WorldStore
+from maimai_daily.observation_tables import build_observation_tables
+from maimai_daily.metric_history import HISTORY_NAME, chart_history
+from maimai_daily.observer_ui import OBSERVER_HTML, admin_dashboard_html
+from maimai_daily.feelings import describe_feelings
+from maimai_daily.world_map import map_data
+
+
+def _scene_details(store: WorldStore) -> dict[str, dict[str, Any]]:
+    """观察层用的场景/物品详细目录；只读快照，供页面逐层点开。"""
+    plants_by_scene: dict[str, list[dict[str, Any]]] = {}
+    for pid, plant in store.data.get("plants", {}).items():
+        plants_by_scene.setdefault(str(plant.get("location") or ""), []).append({
+            "id": pid, "name": plant.get("name", pid), "species": plant.get("species", ""),
+            "stage_percent": round(float(plant.get("stage", 0.0)) * 100),
+            "water_percent": round(float(plant.get("water", 0.0)) * 100)})
+    details: dict[str, dict[str, Any]] = {}
+    for sid, scene in store.data["scenes"].items():
+        objects = []
+        for oid, obj in scene.get("objects", {}).items():
+            contents = [{"id": c.get("id", ""), "name": c.get("name", ""),
+                         "type": c.get("type", ""), "qty": c.get("qty", 1),
+                         "attrs": c.get("attrs") or {}} for c in obj.get("contents", [])]
+            objects.append({"id": oid, "name": obj.get("name", oid),
+                            "type": obj.get("type", "object"), "hint": obj.get("hint", ""),
+                            "detail": obj.get("detail", ""), "capacity": obj.get("capacity", 0),
+                            "attrs": obj.get("attrs") or {}, "contents": contents})
+        details[sid] = {"id": sid, "name": scene.get("name", sid),
+                        "kind": scene.get("kind", "room"), "tier": scene.get("tier", ""),
+                        "floor": scene.get("floor"), "floor_label": scene.get("floor_label", ""),
+                        "exposure": scene.get("exposure", "indoor"), "path": store.location_path(sid),
+                        "hint": scene.get("hint", ""), "objects": objects,
+                        "services": list(scene.get("services", {}).values()),
+                        "plants": plants_by_scene.get(sid, [])}
+    return details
+
+
+def build_dashboard(svc: Any, store: WorldStore, now: float, month: int,
+                    hour: int, timezone: str = "") -> dict[str, Any]:
+    status = svc.status()
+    world = store.snapshot(now, month, hour, svc.engine.state)
+    scenes = []
+    for sid, scene in store.data["scenes"].items():
+               scenes.append({"id": sid, "name": scene.get("name", sid),
+                       "kind": scene.get("kind", "room"), "parent_id": scene.get("parent_id"),
+                       "tier": scene.get("tier", ""), "floor": scene.get("floor"),
+                       "floor_label": scene.get("floor_label", ""),
+                       "exposure": scene.get("exposure", "indoor"),
+                       "objects": len(scene.get("objects", {})),
+                       "path": store.location_path(sid),
+                       "current": sid == world.get("location_id")})
+    avatar = store.avatar_status()
+    inventory = {"worn": [{"name": w.get("name"), "slot": w.get("slot"),
+                            "layer": w.get("layer"),
+                            "wetness": w.get("attrs", {}).get("wetness", 0)}
+                           for w in avatar.get("worn", [])],
+                 "bag": (avatar.get("bag") or {}).get("name") if avatar.get("bag") else None,
+                 "pockets": len(avatar.get("pockets", [])),
+                 "accessories": {k: v.get("name") for k, v in avatar.get("accessories", {}).items()}}
+    buf = svc.engine.state.day_buffer
+    notes = [str(x.get("text", "")) for x in buf[-10:]]
+    feelings = describe_feelings(status, {
+        "hygiene": avatar.get("hygiene"), "comfort": avatar.get("comfort"),
+        "body_temp_c": avatar.get("body_temp_c"),
+        "ambient_temp_c": world.get("ambient_temp_c"), "now": now,
+        "environment": world.get("environment")})
+    current_id = str(world.get("location_id") or "")
+    state = getattr(getattr(svc, "engine", None), "state", None)
+    money = getattr(state, "money", None)
+    history_dir = getattr(svc, "dir", None)
+    try:
+        metrics_history = (chart_history(Path(history_dir) / HISTORY_NAME, now)
+                           if history_dir else {"available": False, "hours": 24, "count": 0,
+                                                "fields": [], "samples": [], "latest": {}})
+    except (OSError, ValueError, TypeError):
+        metrics_history = {"available": False, "hours": 24, "count": 0,
+                           "fields": [], "samples": [], "latest": {}}
+    return {"generated_at": now, "timezone": timezone, "status": status,
+            "world": world, "scenes": scenes, "scene_details": _scene_details(store),
+            "inventory": inventory, "health": store.health_summary(),
+             "medical": store.medical_summary(now), "recent_notes": notes,
+            "feelings": feelings, "sensory": world.get("sensory") or {},
+            "map": map_data(store, current_id),
+            "metrics_history": metrics_history,
+            "tables": build_observation_tables(store, world, now,
+                                                money=float(money) if money is not None else None,
+                                                state=state, timezone=timezone)}
+
+
+class AdminServer:
+    def __init__(self, host: str, port: int, token: str,
+                 snapshot: Callable[[], dict[str, Any]],
+                 config_center: Any | None = None, ai_token: str = "",
+                 ai_write: bool = False,
+                 maintenance: Callable[[str, dict], dict[str, Any]] | None = None,
+                 observer_public: bool = False,
+                 set_observer_public: Callable[[bool], None] | None = None,
+                 metrics_history_provider: Callable[..., dict[str, Any]] | None = None):
+        self.host = host
+        self.port = int(port)
+        self._token = token
+        self._snapshot = snapshot
+        self._config_center = config_center
+        self._ai_token = ai_token
+        self._ai_write = bool(ai_write)
+        self._maintenance = maintenance
+        self.observer_public = bool(observer_public)
+        self._set_observer_public = set_observer_public
+        self._metrics_history_provider = metrics_history_provider
+        self._events: list[dict[str, Any]] = []
+        self._httpd: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> dict[str, Any]:
+        if self._httpd is not None:
+            return {"host": self.host, "port": self.port}
+
+        self._httpd = ThreadingHTTPServer((self.host, self.port), _AdminHandler)
+        self._httpd.admin = self
+        self.port = int(self._httpd.server_address[1])
+        self._thread = threading.Thread(target=self._httpd.serve_forever,
+                                        name="life-admin", daemon=True)
+        self._thread.start()
+        return {"host": self.host, "port": self.port}
+
+    def stop(self) -> None:
+        if self._httpd is not None:
+            self._httpd.shutdown()
+            self._httpd.server_close()
+            self._httpd = None
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+
+    def named_html(self, text: str) -> str:
+        """观测窗/管理页的静态文案用运行时显示名（config_center 的 plugin.display_name）。"""
+        cc = self._config_center
+        name = str(getattr(getattr(getattr(cc, "config", None), "plugin", None),
+                           "display_name", "") or "").strip()
+        if name and name != "麦麦":
+            return text.replace("麦麦", escape(name))
+        return text
+
+
+class _AdminHandler(BaseHTTPRequestHandler):
+    @property
+    def admin(self) -> Any:
+        return self.server.admin  # type: ignore[attr-defined]
+    def log_message(self, _fmt: str, *_args: Any) -> None:
+        return
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Robots-Tag", "noindex, nofollow")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'unsafe-inline'; "
+                         "style-src 'unsafe-inline'; connect-src 'self'; "
+                         "frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code: int, payload: Any) -> None:
+        self._send(code, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _authorized(self) -> bool:
+        given = self.headers.get("Authorization", "")
+        return hmac.compare_digest(given, "Bearer " + self.admin._token)
+
+    def _ai_role(self) -> str:
+        given = self.headers.get("Authorization", "")
+        if hmac.compare_digest(given, "Bearer " + self.admin._token):
+            return "admin"
+        if self.admin._ai_token and hmac.compare_digest(given, "Bearer " + self.admin._ai_token):
+            return "ai"
+        return ""
+
+    def _observer_allowed(self) -> bool:
+        return bool(self.admin.observer_public or self._authorized())
+
+    def _body(self) -> bytes:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("bad_length")
+        if length < 0 or length > 65536:
+            raise ValueError("body_too_large")
+        return self.rfile.read(length)
+
+    def _history_json(self, query: dict[str, list[str]]) -> None:
+        provider = self.admin._metrics_history_provider
+        if provider is None:
+            self._json(404, {"error": "metrics_history_unavailable"})
+            return
+        try:
+            hours = float((query.get("hours") or ["24"])[0])
+            group = str((query.get("group") or ["core"])[0])
+            level = str((query.get("level") or ["standard"])[0])
+            payload = provider(hours=hours, group=group, level=level)
+        except (TypeError, ValueError, KeyError, OSError):
+            self._json(400, {"error": "bad_metrics_history_query"})
+            return
+        self._json(200, payload)
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            self._send(200, self.admin.named_html(DASHBOARD_HTML).encode("utf-8"),
+                       "text/html; charset=utf-8")
+            return
+        if path == "/api/health":
+            self._json(200, {"ok": True})
+            return
+        if path in ("/observer", "/observer/"):
+            if not self._observer_allowed():
+                self._json(401, {"error": "observer_private"})
+                return
+            self._send(200, self.admin.named_html(OBSERVER_HTML).encode("utf-8"),
+                       "text/html; charset=utf-8")
+            return
+        if path == "/api/observer/snapshot":
+            if not self._observer_allowed():
+                self._json(401, {"error": "observer_private"})
+                return
+            try:
+                payload = self.admin._snapshot()
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                self._json(500, {"error": "snapshot_failed"})
+                return
+            self._json(200, payload)
+            return
+        if path == "/api/observer/metrics-history":
+            if not self._observer_allowed():
+                self._json(401, {"error": "observer_private"})
+                return
+            self._history_json(parse_qs(urlparse(self.path).query))
+            return
+        if path == "/api/snapshot":
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                payload = self.admin._snapshot()
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                self._json(500, {"error": "snapshot_failed"})
+                return
+            self._json(200, payload)
+            return
+        if path in ("/api/ai/status", "/api/ai/logs"):
+            role = self._ai_role()
+            if not role:
+                self._json(401, {"error": "unauthorized"})
+                return
+            if path == "/api/ai/logs":
+                self._json(200, {"role": role, "lines": self.admin._events[-50:]})
+                return
+            try:
+                snap = self.admin._snapshot()
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                self._json(500, {"error": "snapshot_failed"})
+                return
+            self._json(200, {"role": role,
+                             "can_write": role == "admin" or self.admin._ai_write,
+                             "snapshot": snap, "events": self.admin._events[-20:]})
+            return
+        if path in ("/api/config", "/api/config/audit"):
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            cc = self.admin._config_center
+            if cc is None:
+                self._json(404, {"error": "no_config_center"})
+                return
+            if path == "/api/config":
+                self._json(200, cc.snapshot())
+            else:
+                self._json(200, {"audit": cc.audit_tail()})
+            return
+        if path == "/api/admin/observer":
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            self._json(200, {"public": bool(self.admin.observer_public)})
+            return
+        self._json(404, {"error": "not_found"})
+
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+        try:
+            raw_body = self._body()
+        except ValueError:
+            self._json(400, {"error": "bad_body"})
+            return
+        if path.startswith("/api/observer"):
+            self._json(405, {"error": "observer_read_only"})
+            return
+        if path == "/api/admin/observer":
+            if not self._authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                data = json.loads(raw_body.decode("utf-8") or "{}")
+                if not isinstance(data, dict) or type(data.get("public")) is not bool:
+                    raise ValueError("bad_public")
+                if self.admin._set_observer_public is not None:
+                    self.admin._set_observer_public(data["public"])
+                self.admin.observer_public = data["public"]
+            except (ValueError, TypeError):
+                self._json(400, {"error": "bad_public"})
+                return
+            except OSError:
+                self._json(500, {"error": "observer_setting_save_failed"})
+                return
+            event = {"ts": time.time(), "role": "admin", "op": "observer_public",
+                     "public": data["public"]}
+            self.admin._events.append(event)
+            self.admin._events = self.admin._events[-100:]
+            self._json(200, {"ok": True, "public": data["public"]})
+            return
+        if path == "/api/ai/maintenance":
+            role = self._ai_role()
+            if not role:
+                self._json(401, {"error": "unauthorized"})
+                return
+            if role == "ai" and not self.admin._ai_write:
+                self._json(403, {"error": "read_only"})
+                return
+            if self.admin._maintenance is None:
+                self._json(503, {"error": "maintenance_unavailable"})
+                return
+            try:
+                raw = raw_body
+                data = json.loads(raw.decode("utf-8") or "{}")
+                if not isinstance(data, dict):
+                    raise ValueError("bad_json_body")
+                op = str(data.get("op") or "")
+                payload = data.get("payload") or {}
+                if not isinstance(payload, dict):
+                    raise ValueError("bad_payload")
+                result = self.admin._maintenance(op, payload)
+            except (ValueError, TypeError, KeyError) as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            except (OSError, RuntimeError):
+                self._json(500, {"error": "maintenance_failed"})
+                return
+            event = {"ts": time.time(), "role": role, "op": op, "ok": True}
+            self.admin._events.append(event)
+            self.admin._events = self.admin._events[-100:]
+            self._json(200, {"ok": True, "role": role, "result": result})
+            return
+        if not path.startswith("/api/config/"):
+            self._json(404, {"error": "not_found"})
+            return
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        cc = self.admin._config_center
+        if cc is None:
+            self._json(404, {"error": "no_config_center"})
+            return
+        try:
+            raw = raw_body
+            data = json.loads(raw.decode("utf-8") or "{}")
+            if not isinstance(data, dict):
+                raise ValueError("bad_json_body")
+            if path == "/api/config/preview":
+                result = cc.preview(data.get("changes") or {})
+            elif path == "/api/config/apply":
+                result = cc.apply(data.get("changes") or {},
+                                  str(data.get("reason") or ""))
+            elif path == "/api/config/undo":
+                result = cc.undo(data.get("seq"))
+            else:
+                self._json(404, {"error": "not_found"})
+                return
+            self._json(200, result)
+        except (ValueError, TypeError, KeyError) as exc:
+            self._json(400, {"error": str(exc)})
+        except (OSError, RuntimeError):
+            self._json(500, {"error": "config_failed"})
+
+    def _method_not_allowed(self) -> None:
+        self._json(405, {"error": "method_not_allowed"})
+
+    do_PUT = _method_not_allowed
+    do_PATCH = _method_not_allowed
+    do_DELETE = _method_not_allowed
+
+DASHBOARD_HTML = admin_dashboard_html()

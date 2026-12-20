@@ -1,0 +1,46 @@
+# v0.1.0 脱敏审查记录（两轮）
+
+日期：2026-12-20。目的：公开首版不能带出密钥、真实 IP/域名、账号、私有路径或内部部署文档。
+
+## 审查范围与方法
+
+- 以当前内部快照 `900.35.1` 为来源，**新建干净树**，只拷 `plugin.py` + `maimai_daily/` 78 个 .py + `config.example.toml`，
+  不带旧 git 历史、不拷内部 `docs/`(除新写的)/`tests/`/`site/`/`seed/`/`ui/`/`assets/`/运行数据。
+- 文本正则：私有/公网 IPv4、个人标识（昵称、真实用户名相关串）、`*.work`私有域名、备案号、Windows 绝对路径、
+  `ghp_`/`sk-`/`LTAI`/`BEGIN PRIVATE KEY`/`Bearer <真实 token>`、email。
+- 禁止文件：根/子目录 `config.toml`、`token.txt`、`*.pem`、`*.key`、`.env*`。
+- 链接检查：README/docs 所有相对链接必须解析；world_guide 与 runtime `WORLD_GUIDE` 文本一致；`compileall`。
+- 测试：内部快照改动/文档一致性 `388 tests OK`（公开快照不携带私有 test fixtures，所以公开包不保证可重跑全部测试）。
+
+## 第一轮（源码/文档初审）
+
+- 命中并修复：`observer_ui.py` 的 ICP备案链接 href 在替换正文后仍残留 → 整段改为无链接的
+  `© Maimai Daily contributors`。其余替换：带个人标识的电脑名/家目录→中性占位名；
+  私有域名/品牌名→中性文字；`world_guide.py` 与 docs 镜像同步。
+- 公开 manifest 改为 `id=github.jinzuan.maimai-daily`、`version=0.1.0`、MIT、仓库/Issue/文档
+  url 全部指向新 GitHub 地址；author 去掉私人昵称。
+- 源码 import 扫描：运行时除宿主 `maibot_sdk` 外全为 Python 标准库；无 copied 第三方源码。
+- 重扫结果：0 敏感命中；URL 仅 GitHub / Open-Meteo / Python 文档 / MaiBot 文档；`e.net` 是 JavaScript 属性
+  (`e.net`) 的假阳性。
+- 发现：内部标签 d 前缀不兼容 MaiBot 严格 semver → 改用**大主版本**：内部 `900.x.y`、前沿 `800.x.y`、正式正常。
+  当前内部 `900.35.1`；公开 `0.1.0`。
+
+## 第二轮（插件包解压复审）
+
+- 用 Python `zipfile` 打包公开树（README、LICENSE、_manifest、plugin.py、maimai_daily/、docs/、extras/）。
+- **压缩包解压后再扫**内容与文件清单：
+  - files 99（其中 text 97），bytes 328,791（第一次审计前包）
+  - 禁止文件 0；zip 内容敏感命中 0（规则同上 + 白名单 GitHub 仓库 URL）
+  - 相对链接0缺失；public `WORLD_GUIDE` == runtime `WORLD_GUIDE`；`compileall` 通过。
+  - 初包 SHA256 `0477c4cc84f84b969f850319bc7b10669ec39d1814666289d2e083cc052f9ebe`
+- 工具副包 zip（`extras/stellaris_bridge`→`stellaris-bridge-tool-0.2.0.zip`）8文件，禁止文件0，扫描0；
+  初包 SHA256 `6ed2bad317d285f6ea552849eaa6494f300e75283e3dcd0897e3b30fb538ab67`。
+- 本轮之后只新增本文件（审计记录）；最终 GitHub Release 资产另在 Release 说明附 SHA256。
+
+## 未包含 / 公开边界
+
+- 不含：内部部署文档/测试夹具/历史提交、私钥、token、真实服务器/内网地址、账号/昵称/备案号、私有域名页、
+  VM/MC/群星 的私有桥源码与运行状态。仅留 `docs/EXTERNAL_INTERFACES.md` 的接口约定。
+- 可选 Stellaris 副包**不含**游戏、Yidhar `stellaris-mcp`、Node、账号、token、宿主机私有路径；默认只读。
+- 作者名改为通用 `Maimai Daily contributors (DSH-generated)`；真实反馈走 GitHub Issues。
+- 已知风险：AI 生成、模拟数值非医疗、大量未实测；详见 README「测试与已知限制」。

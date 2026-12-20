@@ -1,0 +1,110 @@
+本插件由生成式 AI（DSH / DeepSeek Harness）生成，人工仅负责测试部分；估计有大量内容无法真实测试到，欢迎反馈。
+
+# 麦麦琐事 · Maimai Daily
+
+**首个公开快照：`0.1.0`** · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
+
+> 这是一个**实验性尝试**，不是成熟产品。请先读下面的“为什么做这个”和“已知限制”。
+
+## 为什么做这个（我们的思路，只是一种推测）
+
+麦麦现在更像一个“常驻聊天机器人”。我们**推测**：她可能还差一步——缺少一条属于自己的**生活线**：
+连续的时间、自己的计划与活动、吃睡和身体状态、会变化的世界，以及别人能在旁边看见的轨迹。
+
+所以这个插件想试着补上这部分：不是把她变成“更会聊天”，而是给聊天之外加一条可以持续、可以回头看、可以由她自己选择下一件事的生活线。
+**这也只是一次实验**：我们不知道“有生活线就会更像活着”是不是对的，也没有证明它能让人更喜欢她；欢迎把它当作可改的探索底座，而不是一个宣称有效的答案。
+
+## 它是什么
+
+给麦麦（显示名继承 MaiBot 人设，可回退 `display_name`）一套长效状态和工具：
+
+- **生活**：计划、活动、承诺、睡眠、精力/心情/压力、饱腹/水分、健康、伤害/疼痛。
+- **身体**：激素、心率/呼吸等生理模拟、营养（31 个字段 / 20 项储备）、月经周期（默认关闭）。
+- **世界**：可增长的场景、物件、植物、宠物、食物与腐败、烹饪/制作、家务、天气、医疗。
+- **环境**：房间温湿度、CO₂/O₂、PM2.5、窗/空调/暖气/净化器（都是模拟量，不是传感器）。
+- **课程/日程**：课表、到点提醒、学习/掌握度/考试、奖学金、班表。
+- **经济**：钱包/银行/收入/订单/同一本 ledger。
+- **观察**：只读 `/observer`、`/api/observer/snapshot`、管理仪表盘。
+- **记忆**：日/月/年/长期分级，按字数预算压缩。
+- **扩展**：provider 生态、自助扩展（默认关闭）。
+
+> 数值系统是**生活软模拟**，不是医疗、心理或营养诊断；没有一件事是真实人体/真实世界的测量。
+
+## 安装与配置
+
+要求：MaiBot（主机 `1.4.x`；插件 SDK `2.0.x` 起）。兼容范围见根目录 `_manifest.json`。
+本快照**没有在其它 MaiBot 版本/平台上做过完整验证**。
+
+1. 从本仓库的 GitHub Release 下载源码（或直接 `git clone`），把**仓库根目录**放到 MaiBot 插件目录里。
+   根目录必须有 `plugin.py`、`_manifest.json`；**不要**把 `config.toml` 上传/提交。
+2. 复制配置样例：
+   ```bash
+   cp config.example.toml config.toml
+   ```
+3. 最小配置：设置 `[plugin] enabled = true`、`display_name`、`timezone`、`data_dir`。
+   模型推荐 `[llm] mode = "inherit_host"`（用 MaiBot 的模型配置）；若要主动提醒，填 `[targets] stream_ids`。
+4. 其它可选模块默认关闭（`[world] enabled=false`、`[admin] enabled=false`、`[self_service] enabled=false` 等）。
+   首次运行建议先保持关闭，用 `life_status` 观察状态；等确认数据目录和模型可用再逐项开启。
+5. 请勿提交 `config.toml`、`data/`、`token.txt`、密钥或真实聊天流 ID——`.gitignore` 已提供基础规则。
+
+配置字段都在 `config.example.toml` 的注释里。`data_dir` 为空时使用插件目录下 `data`。
+
+## 怎么用（给 MaiBot / 麦麦的工具）
+
+安装后，模型会看到 28 个工具（`@Tool`）。常用：
+
+| 工具 | 用途 |
+|---|---|
+| `life_status` | 看当前状态、精力/心情、认知、营养感觉（这是最常用的入口） |
+| `life_set_plan` / `life_schedule` | 计划和日程 |
+| `life_activity` | 开始/结束当前活动（学习、工作、放松、出门等） |
+| `life_food` | 吃/喝/看今日营养；食物 `nutrition` 由模型估算填，拿不准留空 |
+| `life_sleep` / `life_toilet` / `life_drink` | 睡眠、排便排尿、喝水 |
+| `life_world` | 世界：场景、物件、天气、环境、设施、医疗等 |
+| `life_course` / `life_lesson` | 课程、课表、掌握度 |
+| `life_medical` / `life_injury` | 就医流程、伤害与治疗 |
+| `life_memory_*` / `life_day_review` / `life_daynote_add` | 记忆与日记 |
+
+例子（直接对麦麦说也行）：`“查一下你现在的状态”`、`“计划一下今晚做什么”`、`“去学习一小时”`、`“看看今天吃的营养够不够”`。
+工具返回是给模型的**上下文**，不是保证用户看到的就是真相——模型可能在工具失败时误述，请以状态/错误为准。
+
+## 非开源外部接口（本包不包含）
+
+有几个能力是**私有部署的接口**，这里只留下约定/文档，不随包附带、也不要求你装：
+
+- **虚拟机/小电脑**：`vm_status`、`vm_power(action=start|stop)`、`vm_exec` 等，由外部桥接插件提供；本插件没有这些工具。见 `docs/EXTERNAL_INTERFACES.md`。
+- **Minecraft**：`mc_session`、`mc_action` 等外部工具；本包只包含读取 `data_dir/minecraft_session.json` 信号的代码（存在就同步活动，不存在就无效果）。
+- **群星 / Stellaris**：可选的自制**工具副包**在 `extras/stellaris_bridge/`；需要另行安装 Yidhar `stellaris-mcp`、`stl` 启动器、原版游戏和宿主机网关。主包不带游戏、不带 MCP、也不带任何账号/令牌。
+- **DSH / DeepSeek Harness**：是首版的生成工具，**不是运行时依赖**；本插件也不调用 DSH 服务。运行时只使用 MaiBot 宿主 SDK。
+- 这些接口怎样接、各有哪些字段，请看 `docs/EXTERNAL_INTERFACES.md`。
+
+> 你也可以完全不用这些外部接口：核心生活线在没有 VM/MC/群星 的环境里也能跑。
+
+## 可选桥接工具副包
+
+`extras/stellaris_bridge/` 是一个可独立安装的 **Stellaris 桥接工具副包**（MIT；该副包有自己的 README 和 `_manifest.json`）：
+包含 MaiBot 侧的 `suda_stellaris_bridge` 插件、只读+可选写网关和配置示例，**不包含**游戏、Yidhar 的 MCP 代码、账号或任何私有主机路径。
+默认只读；需同时设置插件 `allow_write=true` 与网关 `--allow-write` 才会开放写工具。
+
+## 测试与已知限制
+
+- 这是**AI 生成**的代码：**估计大量输入、平台边界与工具组合没有被真实测试到**。公开前，内部跑了 388 条 unittest（全过）和两轮脱敏审查；但测试夹具绑定私有部署，未随这个公开快照发布，换环境不能保证全过。
+- 所有数值（激素、心率、营养、健康、课程掌握、经济、世界……）都是**虚构模拟**；不能用于医疗、法律、财务等现实决策。
+- 只在有限的 Windows / 中文环境做过手工验证。没有承诺跨平台、并发、多实例、升级迁移、性能。
+- 外部接口（VM/MC/群星）不随包，缺了它们时一些提示词提到的工具会不存在（这是正常的）。部分 `docs/WORLD_GUIDE.md` 文本仍可能提到这些外部工具，只作为说明。
+- 有 bug/建议请开 GitHub Issue：链接见仓库页面。
+
+## 开源、许可与致谢
+
+- 本仓库代码与文档：**MIT**（见 `LICENSE`）。
+- **MaiBot**（GPL-3.0，宿主机；未随包）、**MaiBot Plugin SDK**、**Yidhar stellaris-mcp**（MIT，可选副包的外部依赖）、Open-Meteo（天气 HTTP）。完整链接/许可见 `THIRD_PARTY_NOTICES.md` 和 `docs/OPEN_SOURCE_STACK.md`。
+- 营养参考值来自 WHO、NIH ODS、中国 DRIs 2023 的公开资料（近似值，不是个体建议）。
+- 你没有义务使用任何外部私有桥；这个仓库只提供接口说明和可选的 Stellaris 工具副包。
+
+## 版本与目录
+
+- 公开正式版：`0.1.0`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.35.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
+- 本仓库是内部 `900.35.1` 的脱敏快照，不是内部开发的完整历史。
+- `docs/ARCHITECTURE.md`：结构和数据流。
+- `docs/PLUGIN_MARKETPLACE.md`：怎样提交到 MaiBot 插件中心（还**未提交**）。
+- `docs/RELEASE_AUDIT_v0.1.0.md`：两轮脱敏审查记录。

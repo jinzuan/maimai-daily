@@ -1,0 +1,45 @@
+{
+  "manifest_version": 2,
+  "id": "github.jinzuan.maimai-daily",
+  "version": "0.1.0",
+  "name": "麦麦琐事 | Maimai Daily",
+  "description": "给麦麦补一条连续生活线的实验性 MaiBot 插件：生活、世界、环境、课程、营养、经济与观察窗。由 DSH 生成，人工仅做了部分测试。",
+  "author": {
+    "name": "Maimai Daily contributors (DSH-generated)",
+    "url": "https://github.com/jinzuan/maimai-daily"
+  },
+  "license": "MIT",
+  "urls": {
+    "repository": "https://github.com/jinzuan/maimai-daily",
+    "homepage": "https://github.com/jinzuan/maimai-daily",
+    "documentation": "https://github.com/jinzuan/maimai-daily/blob/main/README.md",
+    "issues": "https://github.com/jinzuan/maimai-daily/issues"
+  },
+  "host_application": {
+    "min_version": "1.4.0",
+    "max_version": "1.4.99"
+  },
+  "sdk": {
+    "min_version": "2.0.0",
+    "max_version": "2.99.99"
+  },
+  "dependencies": [],
+  "capabilities": [
+    "maisaka.proactive.trigger",
+    "config.get",
+    "personality.get_current",
+    "llm.get_available_models",
+    "llm.generate"
+  ],
+  "i18n": {
+    "default_locale": "zh-CN"
+  },
+  "plugin_type": "tool",
+  "display": {
+    "icon": {
+      "type": "emoji",
+      "value": "📔",
+      "background": "#F6F0E0"
+    }
+  }
+}

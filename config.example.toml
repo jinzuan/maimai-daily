@@ -1,0 +1,97 @@
+# 麦麦琐事（Maimai Daily）脱敏配置示例。真实群号/路径/账号等只在部署时填写，不提交。
+
+[plugin]
+name = "suda_daily_life"
+config_version = "0.1.0"
+enabled = false
+display_name = "麦麦"
+timezone = "Asia/Shanghai"
+data_dir = "data/suda_daily_life"
+
+[identity]
+# inherit：优先读 MaiBot 昵称/别名；fallback 用插件 display_name
+mode = "inherit"
+
+[llm]
+# inherit_host：一键套用 MaiBot 模型配置里的任务名（推荐，凭据留在宿主）
+mode = "inherit_host"
+task_name = ""
+# custom 时独立填写（真实值只在部署环境填，不提交）
+provider = "openai-compatible"
+base_url = ""
+api_key = ""
+model = ""
+
+[targets]
+# 填入允许主动发言/发说说的聊天流标识，仅部署环境配置
+stream_ids = []
+
+[access]
+# 管理员身份、插件/provider 黑白名单只写占位标识，不提交真实 QQ/飞书 ID
+admin_ids = []
+plugin_allowlist = []
+plugin_blacklist = []
+
+[self_service]
+# 开源版与私有部署默认都关闭；开启后仍需管理员审核/显式启用生产 provider
+enabled = false
+max_disk_mb = 128
+max_runtime_seconds = 300
+allow_network = false
+
+[stats]
+# 启用插件后默认开；关闭不删数据，仅停止更新和展示
+enabled = true
+
+[world]
+# 场景世界是可选重模块，默认关闭；自动用模型按需扩展新场景也默认关闭
+enabled = false
+auto_expand = false
+social_enabled = false
+weather_enabled = false
+weather_place = "北京"
+weather_latitude = 39.9042
+weather_longitude = 116.4074
+weather_cache_minutes = 30
+# 家务计时：浮动时间比例 0–0.5（0=不浮动）；chore_instant=true 可全局瞬间完成
+chore_jitter_ratio = 0.10
+chore_instant = false
+
+[autonomy]
+# 醒着且手头没在忙时，纯代码判断是否到点轻推她“想想接下来干嘛”
+idle_nudge_minutes = 90
+max_idle_nudges_per_day = 4
+quiet_start_hour = 23
+quiet_end_hour = 8
+
+[memory]
+# 每层记忆的总字数容量，超了就压缩最不重要/最少回忆的条目（定量空间遗忘）
+day_chars = 8400
+month_chars = 7200
+year_chars = 6000
+longterm_chars = 3000
+public_chars = 6000
+
+[admin]
+# 只读本机后台，默认关；host 默认仅回环，token 空则拒绝启动
+enabled = false
+host = "127.0.0.1"
+port = 18765
+token = ""
+allow_lan = false
+ai_enabled = false
+ai_token = ""
+ai_write = false
+observer_public = false
+
+[health]
+# 显式开启即视为同意周期记录；必须 female 且 profile_age >= cycle_min_age
+cycle_enabled = false
+profile_sex = ""
+profile_age = 0
+cycle_min_age = 15
+
+[providers]
+# 体验/创作 provider 默认关；示例 mock 只有显式启用才可调用
+enabled = false
+enabled_ids = []
