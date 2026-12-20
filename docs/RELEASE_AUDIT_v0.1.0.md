@@ -61,3 +61,10 @@
 - 在 README、AI_DEPLOYMENT_GUIDE、WORLD_GUIDE、observer HTML、config.example、启动日志、manifest 加免费开源声明与开源链接（github.com/jinzuan/maimai-daily）。
 - AUTHORS.md 恢复署名作者表（作者名单仅在该表）；这是有意署名，不是泄漏。其它文档正文不列个人账号。
 - 新增 docs/LICENSE_NOTES.md：MaiBot 宿主 GPL-3.0、Plugin SDK LGPL-3.0、plugin-repo MIT；本插件 MIT（不是 MaiBot 同协议，也不是法律意见）。
+
+
+## 最终修订（同日，下载前）
+
+- 把通知软化为“免费插件，请勿转卖”，补“本插件作者的确在使用”；README 加“截至版本 token 消耗 3,035,052,842 tok”。
+- 褪黑素 tau 0.7→2.5h 并加入模拟记录（避免 0.05↔0.68 瞬间跳）。
+- 最终 zip 与 release asset 会随本修订重打；本文件不列最终 SHA（见 Release notes）。

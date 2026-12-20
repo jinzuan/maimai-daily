@@ -44,7 +44,7 @@ HORMONE_SPECS: tuple[dict[str, Any], ...] = (
 HORMONE_BY_ID = {s["id"]: s for s in HORMONE_SPECS}
 HORMONE_TAU = {"dopamine": 0.6, "noradrenaline": 0.5, "adrenaline": 0.25,
                "cortisol": 2.5, "serotonin": 3.0, "oxytocin": 2.0,
-               "melatonin": 0.7, "ghrelin": 1.0, "leptin": 3.0,
+               "melatonin": 2.5, "ghrelin": 1.0, "leptin": 3.0,
                "insulin": 0.8, "endorphin": 1.0}
 
 

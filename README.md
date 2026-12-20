@@ -6,6 +6,8 @@
 
 # 麦麦琐事 · Maimai Daily
 
+**截至目前版本，token 消耗：3,035,052,842 tok。**
+
 **首个公开快照：`0.1.0`** · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
 
 > 这是一个**实验性尝试**，不是成熟产品。请先读下面的“为什么做这个”和“已知限制”。
