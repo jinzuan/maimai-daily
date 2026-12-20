@@ -2,7 +2,7 @@
 
 ## 0. 设计愿景（先读）
 
-目标是**人格驱动的拓展底座**：不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
+目标有两条：**给麦麦一条自己的生活线** + **人格驱动的拓展底座**——不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。**外部扩展也是插件**（接 VM 当电脑、控制电脑、玩游戏、做图、搞东西…），让生活线更贴这只机器人。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
 
 当前（v0.1.0）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；**没有**通用 PersonaProfile schema / 通用 hook bus。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
 
