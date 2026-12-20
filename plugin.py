@@ -115,6 +115,8 @@ class AdminSection(PluginConfigBase):
     ai_token: str = Field(default="", description="AI 的 Bearer 令牌（默认只读）")
     ai_write: bool = Field(default=False, description="AI 令牌是否允许写维护操作")
     observer_public: bool = Field(default=False, description="观察层是否免密钥公开（默认否）")
+    observer_block_ips: list[str] = Field(default_factory=list, description="观察层来源拦截 IP")
+    observer_host_key: str = Field(default="", description="观察层宿主机解锁 key")
 
 class HealthSection(PluginConfigBase):
     cycle_enabled: bool = Field(default=False,
@@ -142,7 +144,6 @@ class DailyLifeConfig(PluginConfigBase):
     admin: AdminSection = Field(default_factory=AdminSection)
     health: HealthSection = Field(default_factory=HealthSection)
     providers: ProviderSection = Field(default_factory=ProviderSection)
-
 
 class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, LifeToolsMixin,
                       CourseToolsMixin, HealthToolsMixin, PeopleToolsMixin, ProviderToolsMixin,
@@ -354,7 +355,6 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
             loop.call_soon_threadsafe(self._schedule_admin_refresh)
             return {"queued": True}
         raise ValueError("unknown_op")
-
 
 def create_plugin() -> DailyLifePlugin:
     return DailyLifePlugin()

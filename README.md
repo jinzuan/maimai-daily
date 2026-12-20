@@ -117,3 +117,7 @@
 - `docs/DATA_SAFETY.md`：数据安全审查与备份；`docs/AI_DEPLOYMENT_GUIDE.md`：给 AI 的安装/更新/恢复/卸载 SOP。
 - `docs/PLUGIN_MARKETPLACE.md`：怎样提交到 MaiBot 插件中心（还**未提交**）。
 - `docs/RELEASE_AUDIT_v0.1.0.md`：两轮脱敏审查记录。
+
+## 观察层访问门
+
+`AdminServer` 的观察层（`/observer`、`/api/observer/snapshot`、`/api/observer/metrics-history`）支持按来源 IP 的门禁：`admin.observer_block_ips` + `admin.observer_host_key`（宿主机用 `/observer?host_key=<key>` 解锁一次，写 HttpOnly cookie）；其它 IP 访客照旧；无 cookie 返回 302。反向代理需设可信 X-Real-IP。详见 docs/OBSERVER_ACCESS.md。

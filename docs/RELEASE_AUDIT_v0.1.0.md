@@ -10,7 +10,7 @@
   `ghp_`/`sk-`/`LTAI`/`BEGIN PRIVATE KEY`/`Bearer <真实 token>`、email。
 - 禁止文件：根/子目录 `config.toml`、`token.txt`、`*.pem`、`*.key`、`.env*`。
 - 链接检查：README/docs 所有相对链接必须解析；world_guide 与 runtime `WORLD_GUIDE` 文本一致；`compileall`。
-- 测试：内部快照改动/文档一致性 `388 tests OK`（公开快照不携带私有 test fixtures，所以公开包不保证可重跑全部测试）。
+- 测试：内部快照改动/文档一致性 `389 tests OK`（公开快照不携带私有 test fixtures，所以公开包不保证可重跑全部测试）。
 
 ## 第一轮（源码/文档初审）
 
@@ -52,7 +52,7 @@
 - 新增 `maimai_daily/data_safety.py` 守卫：相对 data_dir 固定相对插件目录；拒根/home/CJS/插件目录/CWD（CWD）当数据目录；拒目录含 db/sqlite；拒非空且无本插件状态/标记的陌生目录；通过写 `.maimai-daily-data`。
   手工验证：空目录通过、陌生非空拒、sqlite 拒、相对路径落插件目录。
 - config example：`data_dir=""` 推荐用插件内独立 data；文档强调绝不指向 MaiBot 原数据库/其他插件目录。
-- 主仓 `388 tests OK`（quality gate 通过；plugin 360 行）。
+- 主仓 `389 tests OK`（quality gate 通过；plugin 360 行）。
 - 补充后重扫（整个公开树与 zip 解压内容）：敏感命中 0、禁止文件 0；相对链接检查通过。最终包 SHA 见 Release notes。
 
 
@@ -68,3 +68,9 @@
 - 把通知软化为“免费插件，请勿转卖”，补“本插件作者的确在使用”；README 加“截至版本 token 消耗 3,035,052,842 tok”。
 - 褪黑素 tau 0.7→2.5h 并加入模拟记录（避免 0.05↔0.68 瞬间跳）。
 - 最终 zip 与 release asset 会随本修订重打；本文件不列最终 SHA（见 Release notes）。
+
+
+## 补：观察层访问门（下载前）
+
+- 从 nginx 一刀切 IP 规则迁到插件 gate：observer_block_ips 无 cookie → 302 假停服；host_key→HttpOnly cookie 放行宿主机。
+- 新增 test_observer_gate（+1，共389 tests）；nginx 只透传 X-Real-IP；其它 IP 仍200。未含真实 IP/key。

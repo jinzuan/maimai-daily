@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hmac
+import hashlib
 import json
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,10 @@ from maimai_daily.metric_history import HISTORY_NAME, chart_history
 from maimai_daily.observer_ui import OBSERVER_HTML, admin_dashboard_html
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.world_map import map_data
+
+
+OBSERVER_PATHS = ("/observer", "/observer/", "/api/observer/snapshot",
+                  "/api/observer/metrics-history")
 
 
 def _scene_details(store: WorldStore) -> dict[str, dict[str, Any]]:
@@ -108,7 +113,9 @@ class AdminServer:
                  maintenance: Callable[[str, dict], dict[str, Any]] | None = None,
                  observer_public: bool = False,
                  set_observer_public: Callable[[bool], None] | None = None,
-                 metrics_history_provider: Callable[..., dict[str, Any]] | None = None):
+                 metrics_history_provider: Callable[..., dict[str, Any]] | None = None,
+                 observer_block_ips: list[str] | None = None,
+                 observer_host_key: str = ""):
         self.host = host
         self.port = int(port)
         self._token = token
@@ -120,6 +127,9 @@ class AdminServer:
         self.observer_public = bool(observer_public)
         self._set_observer_public = set_observer_public
         self._metrics_history_provider = metrics_history_provider
+        self.observer_block_ips = {str(x).strip() for x in (observer_block_ips or [])
+                                   if str(x).strip()}
+        self.observer_host_key = str(observer_host_key or "")
         self._events: list[dict[str, Any]] = []
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -162,7 +172,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
     def log_message(self, _fmt: str, *_args: Any) -> None:
         return
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str,
+              extra_headers: dict[str, str] | None = None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -175,6 +186,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
                          "default-src 'self'; script-src 'unsafe-inline'; "
                          "style-src 'unsafe-inline'; connect-src 'self'; "
                          "frame-ancestors 'none'; base-uri 'none'")
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -196,6 +209,42 @@ class _AdminHandler(BaseHTTPRequestHandler):
 
     def _observer_allowed(self) -> bool:
         return bool(self.admin.observer_public or self._authorized())
+
+    def _host_cookie_value(self) -> str:
+        key = self.admin.observer_host_key
+        return hashlib.sha256(("observer-host:" + key).encode()).hexdigest() if key else ""
+
+    def _host_cookie_ok(self) -> bool:
+        expected = self._host_cookie_value()
+        if not expected:
+            return False
+        for part in self.headers.get("Cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == "maimai_daily_host" and hmac.compare_digest(value, expected):
+                return True
+        return False
+
+    def _observer_client_ip(self) -> str:
+        return ((self.headers.get("X-Real-IP") or "").strip()
+                or (self.client_address[0] if self.client_address else ""))
+
+    def _observer_gate(self, path: str) -> bool:
+        """Return True after sending an unlock redirect / fake-stop redirect."""
+        key = self.admin.observer_host_key
+        if key:
+            given = (parse_qs(urlparse(self.path).query).get("host_key") or [""])[0]
+            if given and hmac.compare_digest(given, key):
+                cookie = ("maimai_daily_host=" + self._host_cookie_value()
+                          + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+                self._send(303, b"", "text/plain; charset=utf-8",
+                           {"Location": path, "Set-Cookie": cookie})
+                return True
+            if (self._observer_client_ip() in self.admin.observer_block_ips
+                    and not self._host_cookie_ok() and not self._authorized()):
+                self._send(302, b"", "text/plain; charset=utf-8",
+                           {"Location": "/observer-stopped.html"})
+                return True
+        return False
 
     def _body(self) -> bytes:
         try:
@@ -229,6 +278,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/health":
             self._json(200, {"ok": True})
+            return
+        if path in OBSERVER_PATHS and self._observer_gate(path):
             return
         if path in ("/observer", "/observer/"):
             if not self._observer_allowed():

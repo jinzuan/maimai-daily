@@ -86,6 +86,10 @@ ai_enabled = false
 ai_token = ""
 ai_write = false
 observer_public = false
+# 观察层来源拦截（默认空 = 不拦；部署时填服务器出口 IP / 容器内网 IP）
+observer_block_ips = []
+# 宿主机解锁 key：访问 https://<host>/observer?host_key=<key> 后写入 HttpOnly cookie
+observer_host_key = ""
 
 [health]
 # 显式开启即视为同意周期记录；必须 female 且 profile_age >= cycle_min_age

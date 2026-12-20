@@ -44,4 +44,6 @@ def observer_settings(cfg: Any, data_dir: str | Path) -> dict[str, Any]:
                              hours=hours, group=group, level=level)
 
     return {"observer_public": public, "set_observer_public": setter,
-            "metrics_history_provider": metrics_history}
+            "metrics_history_provider": metrics_history,
+            "observer_block_ips": list(getattr(cfg, "observer_block_ips", []) or []),
+            "observer_host_key": str(getattr(cfg, "observer_host_key", "") or "")}

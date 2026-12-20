@@ -108,6 +108,8 @@ class AdminConfig:
     ai_token: str = ""
     ai_write: bool = False
     observer_public: bool = False
+    observer_block_ips: list[str] = field(default_factory=list)
+    observer_host_key: str = ""
 
 
 @dataclass
