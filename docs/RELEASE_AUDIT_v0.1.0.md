@@ -4,7 +4,7 @@
 
 ## 审查范围与方法
 
-- 以当前内部快照 `900.35.1` 为来源，**新建干净树**，只拷 `plugin.py` + `maimai_daily/` 78 个 .py + `config.example.toml`，
+- 以当前内部快照 `900.35.1` 为来源，**新建干净树**，只拷 `plugin.py` + `maimai_daily/` 79 个 .py + `config.example.toml`，
   不带旧 git 历史、不拷内部 `docs/`(除新写的)/`tests/`/`site/`/`seed/`/`ui/`/`assets/`/运行数据。
 - 文本正则：私有/公网 IPv4、个人标识（昵称、真实用户名相关串）、`*.work`私有域名、备案号、Windows 绝对路径、
   `ghp_`/`sk-`/`LTAI`/`BEGIN PRIVATE KEY`/`Bearer <真实 token>`、email。
@@ -44,3 +44,13 @@
 - 可选 Stellaris 副包**不含**游戏、Yidhar `stellaris-mcp`、Node、账号、token、宿主机私有路径；默认只读。
 - 作者名改为通用 `Maimai Daily contributors (DSH-generated)`；真实反馈走 GitHub Issues。
 - 已知风险：AI 生成、模拟数值非医疗、大量未实测；详见 README「测试与已知限制」。
+
+
+## 补充：数据安全复核（同 v0.1.0 标签，发布前修订）
+
+- 新增 `docs/DATA_SAFETY.md`、`docs/AI_DEPLOYMENT_GUIDE.md`，README 首段后加显著风险提示：先备份、有顾虑别用、等正式版。
+- 新增 `maimai_daily/data_safety.py` 守卫：相对 data_dir 固定相对插件目录；拒根/home/CJS/插件目录/CWD（CWD）当数据目录；拒目录含 db/sqlite；拒非空且无本插件状态/标记的陌生目录；通过写 `.maimai-daily-data`。
+  手工验证：空目录通过、陌生非空拒、sqlite 拒、相对路径落插件目录。
+- config example：`data_dir=""` 推荐用插件内独立 data；文档强调绝不指向 MaiBot 原数据库/其他插件目录。
+- 主仓 `388 tests OK`（quality gate 通过；plugin 360 行）。
+- 补充后重扫（整个公开树与 zip 解压内容）：敏感命中 0、禁止文件 0；相对链接检查通过。最终包 SHA 见 Release notes。

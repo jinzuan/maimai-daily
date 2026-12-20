@@ -22,6 +22,7 @@ if str(_PLUGIN_DIR) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_DIR))
 
 from maimai_daily.service import DailyService
+from maimai_daily.data_safety import ensure_data_dir_safe, resolve_data_dir
 from maimai_daily.admin_server import AdminServer, build_dashboard
 from maimai_daily.admin_config import ConfigCenter
 from maimai_daily.persona_fit import admin_op
@@ -115,7 +116,6 @@ class AdminSection(PluginConfigBase):
     ai_write: bool = Field(default=False, description="AI 令牌是否允许写维护操作")
     observer_public: bool = Field(default=False, description="观察层是否免密钥公开（默认否）")
 
-
 class HealthSection(PluginConfigBase):
     cycle_enabled: bool = Field(default=False,
                                 description="周期记录开关（配置显式开即同意；需女性+年龄门槛）")
@@ -123,12 +123,10 @@ class HealthSection(PluginConfigBase):
     profile_age: int = Field(default=0, description="档案年龄（仅用于周期记录年龄门槛）")
     cycle_min_age: int = Field(default=15, description="周期记录最低年龄")
 
-
 class ProviderSection(PluginConfigBase):
     enabled: bool = Field(default=False, description="体验/创作 provider 总开关（默认关）")
     enabled_ids: list[str] = Field(default_factory=list,
                                    description="允许的 provider id；空=全部（仍受黑名单限制）")
-
 
 class DailyLifeConfig(PluginConfigBase):
     plugin: PluginSection = Field(default_factory=PluginSection)
@@ -157,6 +155,7 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
         self._admin_server: AdminServer | None = None
         self._admin_refresh_task: asyncio.Task | None = None
         self._loop = asyncio.get_running_loop()
+        ensure_data_dir_safe(self._data_dir())
         self._config_center = ConfigCenter(self.config, self._data_dir(),
                                            on_change=self._on_admin_config_change)
         self._config_center.apply_overrides(); self._timezone()
@@ -179,6 +178,7 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
 
     async def on_config_update(self, scope: str, config_data: dict, version: str) -> None:
         logger.info("麦麦琐事配置更新 scope=%s version=%s", scope, version)
+        ensure_data_dir_safe(self._data_dir())
         if getattr(self, "_config_center", None) is None:
             self._config_center = ConfigCenter(self.config, self._data_dir(),
                                                on_change=self._on_admin_config_change)
@@ -197,8 +197,8 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
         set_default_tz(tz); return tz
 
     def _data_dir(self) -> Path:
-        configured = (self.config.plugin.data_dir or "").strip()
-        return Path(configured) if configured else Path(__file__).resolve().parent / "data"
+        return resolve_data_dir(self.config.plugin.data_dir,
+                                Path(__file__).resolve().parent)
 
     def _prepare_provider_registry(self) -> None:
         cfg = getattr(self.config, "providers", None)

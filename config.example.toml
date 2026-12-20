@@ -6,7 +6,9 @@ config_version = "0.1.0"
 enabled = false
 display_name = "麦麦"
 timezone = "Asia/Shanghai"
-data_dir = "data/suda_daily_life"
+# 留空=插件目录下独立的 data/（推荐）。若自定，用绝对路径指向**专用空目录**：
+# 不要指向 MaiBot 原数据库、data 根目录、其它插件目录或包含 .sqlite/.db 的目录。
+data_dir = ""
 
 [identity]
 # inherit：优先读 MaiBot 昵称/别名；fallback 用插件 display_name

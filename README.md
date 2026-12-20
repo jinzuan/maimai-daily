@@ -1,5 +1,7 @@
 本插件由生成式 AI（DSH / DeepSeek Harness）生成，人工仅负责测试部分；估计有大量内容无法真实测试到，欢迎反馈。
 
+> ⚠️ **数据安全风险**：本插件是实验版，不能保证不会影响你的数据。**使用前请先备份 MaiBot、插件配置与 data_dir；如果对此有顾虑，请不要使用，等待正式版。** 只把 `data_dir` 设为独立的专用目录，绝不要指向 MaiBot 原数据库/其它插件目录。详见 `docs/DATA_SAFETY.md` 和 `docs/AI_DEPLOYMENT_GUIDE.md`。
+
 # 麦麦琐事 · Maimai Daily
 
 **首个公开快照：`0.1.0`** · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
@@ -106,5 +108,6 @@
 - 公开正式版：`0.1.0`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.35.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
 - 本仓库是内部 `900.35.1` 的脱敏快照，不是内部开发的完整历史。
 - `docs/ARCHITECTURE.md`：结构和数据流。
+- `docs/DATA_SAFETY.md`：数据安全审查与备份；`docs/AI_DEPLOYMENT_GUIDE.md`：给 AI 的安装/更新/恢复/卸载 SOP。
 - `docs/PLUGIN_MARKETPLACE.md`：怎样提交到 MaiBot 插件中心（还**未提交**）。
 - `docs/RELEASE_AUDIT_v0.1.0.md`：两轮脱敏审查记录。
