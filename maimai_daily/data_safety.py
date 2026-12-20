@@ -5,7 +5,7 @@ from pathlib import Path
 
 FREE_OPEN_NOTICE = (
     "本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，"
-    "由作者表（AUTHORS.md）所列作者开发维护。若您已经交钱付款，请立刻申请退款并举报。"
+    "由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。"
     "开源地址：https://github.com/jinzuan/maimai-daily"
 )
 

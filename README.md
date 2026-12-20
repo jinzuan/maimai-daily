@@ -1,6 +1,6 @@
 本插件由生成式 AI（DSH / DeepSeek Harness）生成，人工仅负责测试部分；估计有大量内容无法真实测试到，欢迎反馈。
 
-> 本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。若您已经交钱付款，请立刻申请退款并举报。开源地址：https://github.com/jinzuan/maimai-daily
+> 本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily
 
 > ⚠️ **数据安全风险**：本插件是实验版，不能保证不会影响你的数据。**使用前请先备份 MaiBot、插件配置与 data_dir；如果对此有顾虑，请不要使用，等待正式版。** 只把 `data_dir` 设为独立的专用目录，绝不要指向 MaiBot 原数据库/其它插件目录。详见 `docs/DATA_SAFETY.md` 和 `docs/AI_DEPLOYMENT_GUIDE.md`。
 
@@ -104,6 +104,8 @@
 - **MaiBot**（GPL-3.0，宿主机；未随包）、**MaiBot Plugin SDK**（LGPL-3.0）、**Yidhar stellaris-mcp**（MIT，可选副包的外部依赖）、Open-Meteo（天气 HTTP）。完整链接/许可见 `THIRD_PARTY_NOTICES.md`、`docs/OPEN_SOURCE_STACK.md`、`docs/LICENSE_NOTES.md`。
 - 营养参考值来自 WHO、NIH ODS、中国 DRIs 2023 的公开资料（近似值，不是个体建议）。
 - 你没有义务使用任何外部私有桥；这个仓库只提供接口说明和可选的 Stellaris 工具副包。
+
+- **提醒**：免费插件，请勿转卖——这是作者的道德请求，MIT 许可本身并未（也无法）禁止再分发。
 
 ## 版本与目录
 

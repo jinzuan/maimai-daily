@@ -261,7 +261,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
 <footer class="footer">只读观察层 · 不收录、不写入 · 数值每 4 秒自动更新（不刷新整页） ·
 <span>© Maimai Daily contributors</span>
 <br>本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，
-由作者表（AUTHORS.md）所列作者开发维护。若您已经交钱付款，请立刻申请退款并举报。
+由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。
 开源地址：https://github.com/jinzuan/maimai-daily</footer>
 <script>
 (function(){
