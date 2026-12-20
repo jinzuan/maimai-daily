@@ -1,5 +1,6 @@
 # Changelog
 
+- README 定位段精简，并补“风险（已排查）”：已查/仍未担保如实标注；修 388→389 tests 字样。
 - 定位澄清：给麦麦一条自己的生活线本身就是目的之一；外部扩展（VM 当电脑/控制电脑/玩游戏/做图/搞东西…）也是插件，让生活线更贴合这只机器人。
 - 文档定位升级：新增 `docs/EXTENSION_BASE.md`（人格驱动的生活线中台/拓展底座：不同麦麦不同环境数值周边、只做中间计算、插件上还能挂插件；并标明当前已实现 vs 未来 Profile/hook 方向）。
 - 新原创插件图标：暖纸底+深绿生活线手账+嫩芽+太阳+珊瑚书签；`assets/icon.svg` / `assets/icon.png`；manifest `display.icon` 改 local SVG（fallback `book-open`）。
