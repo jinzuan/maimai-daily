@@ -1,4 +1,4 @@
-本插件由生成式 AI（DSH / DeepSeek Harness）生成，人工仅负责测试部分；估计有大量内容无法真实测试到，欢迎反馈。
+本插件由生成式 AI（DSH / DeepSeek Harness）生成，人工仅负责测试部分，但是作者也在使用这个插件，边用边改；估计有大量内容无法真实测试到，欢迎反馈。
 
 > 本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily
 
@@ -6,7 +6,9 @@
 
 # 麦麦琐事 · Maimai Daily
 
-**截至目前版本，token 消耗：3,096,015,660 tok。**
+**截至目前版本，token 消耗：3,100,093,143 tok。**
+
+如果您觉得这个项目对你有帮助，不妨点个star~
 
 <p align="center"><img src="assets/icon.png" width="148" alt="麦麦琐事插件图标：暖纸底、深绿手账、金色生活线、嫩芽与太阳"></p>
 
