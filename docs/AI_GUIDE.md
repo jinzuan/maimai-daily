@@ -5,6 +5,7 @@
 ## 先读这些东西
 
 1. `README.md` —— 项目目的（实验/推测）、用法、免费开源声明、数据安全风险。
+   - 先看一眼 `docs/EXTENSION_BASE.md`：**人格驱动的拓展底座**是北极星——不同麦麦→不同环境/数值/周边；核心只做中间计算；上层可再挂插件。注意文档里“已实现 vs 未提案”的界线。
 2. `docs/DATA_SAFETY.md` + `docs/AI_DEPLOYMENT_GUIDE.md` —— 任何部署/更新/恢复/迁移/卸载前**先**按它做。
 3. 本页 → `docs/EXTENSION_REFERENCE.md` → `docs/ARCHITECTURE.md` → 要改的具体模块。
 4. `LICENSE`、`docs/LICENSE_NOTES.md`、`AUTHORS.md` —— 许可 MIT；MaiBot 宿主 GPL-3.0 / SDK LGPL-3.0，不是同一种协议。

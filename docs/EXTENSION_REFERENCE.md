@@ -1,5 +1,12 @@
 # 接口与拓展参考（v0.1.0）
 
+## 0. 设计愿景（先读）
+
+目标是**人格驱动的拓展底座**：不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
+
+当前（v0.1.0）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；**没有**通用 PersonaProfile schema / 通用 hook bus。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
+
+
 > 当前公开接口不是冻结的 SDK ABI；字段/工具签名以仓库代码为准。改扩展时优先走下面这些既有入口，不另建平行状态。
 
 ## 1. 插件入口与生命周期

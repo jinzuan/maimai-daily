@@ -79,3 +79,8 @@
 ## 补：插件图标
 
 - 原创「生活线手账」图标：`assets/icon.svg` + `assets/icon.png`（512，alpha）；manifest 改 `local`、fallback `book-open`、background `#F6F0E0`。
+
+
+## 补：拓展底座定位文档
+
+- 新增 `docs/EXTENSION_BASE.md`（人格驱动的拓展底座）；README/AI_GUIDE/EXTENSION_REFERENCE/ARCHITECTURE 加上定位与边界（当前已实现 vs 未来 Profile/hook 提案）；无代码行为变更。
