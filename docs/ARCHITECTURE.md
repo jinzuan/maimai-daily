@@ -1,5 +1,7 @@
 # 架构（公开快照）
 
+> 北极星：**人格驱动的拓展底座**——不同麦麦不同环境/数值/周边，核心只做中间计算，上层可再挂插件。愿景/已实现边界/提案见 `docs/EXTENSION_BASE.md`。
+
 - **`plugin.py`**：MaiBot 适配壳。读取 `PluginSection` 配置，创建 `DailyService` / watcher，挂 28 个 `@Tool`。
 - **`maimai_daily/service.py`**：`DailyService` 组合服务（送时、状态、工具用）。
 - **`maimai_daily/core.py` + `needs.py` + `cognition.py` + `horomones.py` 等**：
