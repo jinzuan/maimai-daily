@@ -1,5 +1,6 @@
 # Changelog
 
+- 新增 `docs/AI_GUIDE.md`、`docs/EXTENSION_REFERENCE.md`、根 `AGENTS.md`：给 AI 的读码/改动/审查指南与真实接口、扩展点。
 - 褪黑素曲线修正：`HORMONE_TAU.melatonin` 0.7→2.5h，每小时步进不再瞬间从 0.05 跳到 0.68；并把 melatonin 记入模拟日记录。
 ## [0.1.0] - 2026-12-20
 

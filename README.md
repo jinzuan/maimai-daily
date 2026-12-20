@@ -114,6 +114,7 @@
 - 公开正式版：`0.1.0`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.35.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
 - 本仓库是内部 `900.35.1` 的脱敏快照，不是内部开发的完整历史。
 - `docs/ARCHITECTURE.md`：结构和数据流。
+- `docs/AI_GUIDE.md`：给 AI 的上手/改动/审查指南；`docs/EXTENSION_REFERENCE.md`：接口与拓展参考。
 - `docs/DATA_SAFETY.md`：数据安全审查与备份；`docs/AI_DEPLOYMENT_GUIDE.md`：给 AI 的安装/更新/恢复/卸载 SOP。
 - `docs/PLUGIN_MARKETPLACE.md`：怎样提交到 MaiBot 插件中心（还**未提交**）。
 - `docs/RELEASE_AUDIT_v0.1.0.md`：两轮脱敏审查记录。
