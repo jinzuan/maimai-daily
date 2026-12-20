@@ -43,6 +43,7 @@
 | `maimai_daily/observer_ui.py` | 观察页 HTML/JS（大字符串） |
 | `maimai_daily/data_safety.py` | 数据目录守卫 + 免费开源声明常量 |
 | `docs/` | 所有说明；`docs/WORLD_GUIDE.md` 必须与 runtime `WORLD_GUIDE` 一致 |
+| `assets/icon.svg` / `icon.png` | 插件图标「生活线手账」；manifest `display.icon` 的 local 路径 |
 | `tests/` | 389 tests；quality gate + docs consistency + 行为测试 |
 | `extras/stellaris_bridge/` | 可选 Stellaris 工具副包（默认只读；gateway + plugin） |
 

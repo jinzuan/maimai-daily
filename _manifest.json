@@ -37,8 +37,9 @@
   "plugin_type": "tool",
   "display": {
     "icon": {
-      "type": "emoji",
-      "value": "📔",
+      "type": "local",
+      "value": "assets/icon.svg",
+      "fallback": "book-open",
       "background": "#F6F0E0"
     }
   }

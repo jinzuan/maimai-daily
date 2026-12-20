@@ -74,3 +74,8 @@
 
 - 从 nginx 一刀切 IP 规则迁到插件 gate：observer_block_ips 无 cookie → 302 假停服；host_key→HttpOnly cookie 放行宿主机。
 - 新增 test_observer_gate（+1，共389 tests）；nginx 只透传 X-Real-IP；其它 IP 仍200。未含真实 IP/key。
+
+
+## 补：插件图标
+
+- 原创「生活线手账」图标：`assets/icon.svg` + `assets/icon.png`（512，alpha）；manifest 改 `local`、fallback `book-open`、background `#F6F0E0`。
