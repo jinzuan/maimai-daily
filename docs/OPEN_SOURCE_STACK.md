@@ -4,8 +4,8 @@
 
 | 名称 | 用途 | 是否随本包 | 许可/说明 | 链接 |
 |---|---|---|---|---|
-| MaiBot | 插件宿主、`maibot_sdk` | 否 | GPL-3.0（上游）；宿主安装/使用受上游许可约束 | https://github.com/Mai-with-u/MaiBot |
-| MaiBot Plugin SDK / 文档 | 插件 API、manifest 规范 | 否（由宿主提供） | 见上游仓库；文档链接 | https://github.com/Mai-with-u/maibot-plugin-sdk |
+| MaiBot | 插件宿主、`maibot_sdk` | 否 | **GPL-3.0**（上游）；宿主安装/使用受上游许可约束 | https://github.com/Mai-with-u/MaiBot |
+| MaiBot Plugin SDK / 文档 | 插件 API、manifest 规范 | 否（由宿主提供） | **LGPL-3.0**（上游）；文档链接 | https://github.com/Mai-with-u/maibot-plugin-sdk |
 | MaiBot plugin-repo | 插件中心收录规则 | 否 | 该仓库 MIT；各插件自己的许可 | https://github.com/Mai-with-u/plugin-repo |
 | Yidhar stellaris-mcp | 群星原生桥/MCP（可选副包的前提） | 否 | MIT；**非官方**，与 Paradox 无关联 | https://github.com/Yidhar/stellaris-mcp |
 | stl 启动器（stellaris-launcher） | 以 DLL 插件方式启动群星 | 否 | 见 Yidhar 上游 | https://github.com/Yidhar/stellaris-mcp |

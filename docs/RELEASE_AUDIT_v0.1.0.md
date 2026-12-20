@@ -54,3 +54,10 @@
 - config example：`data_dir=""` 推荐用插件内独立 data；文档强调绝不指向 MaiBot 原数据库/其他插件目录。
 - 主仓 `388 tests OK`（quality gate 通过；plugin 360 行）。
 - 补充后重扫（整个公开树与 zip 解压内容）：敏感命中 0、禁止文件 0；相对链接检查通过。最终包 SHA 见 Release notes。
+
+
+## 补充：免费开源声明与许可
+
+- 在 README、AI_DEPLOYMENT_GUIDE、WORLD_GUIDE、observer HTML、config.example、启动日志、manifest 加免费开源声明与开源链接（github.com/jinzuan/maimai-daily）。
+- AUTHORS.md 恢复署名作者表（作者名单仅在该表）；这是有意署名，不是泄漏。其它文档正文不列个人账号。
+- 新增 docs/LICENSE_NOTES.md：MaiBot 宿主 GPL-3.0、Plugin SDK LGPL-3.0、plugin-repo MIT；本插件 MIT（不是 MaiBot 同协议，也不是法律意见）。

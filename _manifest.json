@@ -3,7 +3,7 @@
   "id": "github.jinzuan.maimai-daily",
   "version": "0.1.0",
   "name": "麦麦琐事 | Maimai Daily",
-  "description": "给麦麦补一条连续生活线的实验性 MaiBot 插件：生活、世界、环境、课程、营养、经济与观察窗。由 DSH 生成，人工仅做了部分测试。",
+  "description": "本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。若您已经交钱付款，请立刻申请退款并举报。开源地址：https://github.com/jinzuan/maimai-daily 给麦麦补一条连续生活线的实验性 MaiBot 插件：生活、世界、环境、课程、营养、经济与观察窗。由 DSH 生成，人工仅做了部分测试。",
   "author": {
     "name": "Maimai Daily contributors (DSH-generated)",
     "url": "https://github.com/jinzuan/maimai-daily"

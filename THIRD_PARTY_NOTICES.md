@@ -3,7 +3,7 @@
 本仓库的代码/文档采用 MIT（见 LICENSE）。
 
 - **运行时不包含**第三方源码；`maimai_daily` 只有 Python 标准库 + 宿主提供的 `maibot_sdk`。
-- **MaiBot** 宿主及其 Plugin SDK 是外部项目，不随本仓库分发。MaiBot 上游为 GPL-3.0，插件仓库为 MIT 体系；许可合规请依上游说明自行判断。
+- **MaiBot**：宿主 GPL-3.0；**Plugin SDK**：LGPL-3.0（上游）；plugin-repo：MIT。都不随本仓库分发；本插件 MIT。详见 docs/LICENSE_NOTES.md（不是法律意见）。
   https://github.com/Mai-with-u/MaiBot
   https://github.com/Mai-with-u/maibot-plugin-sdk
   https://github.com/Mai-with-u/plugin-repo

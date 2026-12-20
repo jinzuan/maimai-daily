@@ -22,7 +22,7 @@ if str(_PLUGIN_DIR) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_DIR))
 
 from maimai_daily.service import DailyService
-from maimai_daily.data_safety import ensure_data_dir_safe, resolve_data_dir
+from maimai_daily.data_safety import ensure_data_dir_safe, resolve_data_dir, FREE_OPEN_NOTICE
 from maimai_daily.admin_server import AdminServer, build_dashboard
 from maimai_daily.admin_config import ConfigCenter
 from maimai_daily.persona_fit import admin_op
@@ -164,7 +164,7 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
         self._apply_saved_model_choice()
         self._ensure_watch_task()
         self._restart_admin()
-        logger.info("麦麦琐事适配壳已装载")
+        logger.info("麦麦琐事适配壳已装载；%s", FREE_OPEN_NOTICE)
 
     async def on_unload(self) -> None:
         if getattr(self, "_admin_server", None) is not None:
