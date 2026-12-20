@@ -53,7 +53,7 @@
    首次运行建议先保持关闭，用 `life_status` 观察状态；等确认数据目录和模型可用再逐项开启。
 5. 请勿提交 `config.toml`、`data/`、`token.txt`、密钥或真实聊天流 ID——`.gitignore` 已提供基础规则。
 
-配置字段都在 `config.example.toml` 的注释里。`data_dir` 为空时使用插件目录下 `data`。
+配置字段都在 `config.example.toml` 的注释里。配置样例 `config.example.toml` 的注释为**中英双语**（Bilingual comments）。`data_dir` 为空时使用插件目录下 `data`。
 
 ## 怎么用（给 MaiBot / 麦麦的工具）
 

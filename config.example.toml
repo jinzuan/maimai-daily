@@ -1,4 +1,5 @@
 # 本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily
+# EN: Maimai Daily is a free and open-source plugin (at least this version is), maintained by the authors in AUTHORS.md; the authors use it themselves. Free plugin — please do not resell it. Source: https://github.com/jinzuan/maimai-daily
 # 麦麦琐事（Maimai Daily）脱敏配置示例。真实群号/路径/账号等只在部署时填写，不提交。
 
 [plugin]
@@ -8,18 +9,22 @@ enabled = false
 display_name = "麦麦"
 timezone = "Asia/Shanghai"
 # 留空=插件目录下独立的 data/（推荐）。若自定，用绝对路径指向**专用空目录**：
+# EN: Leave empty for a dedicated data/ directory inside the plugin folder (recommended). Otherwise use an absolute path to a dedicated empty directory:
 # 不要指向 MaiBot 原数据库、data 根目录、其它插件目录或包含 .sqlite/.db 的目录。
 data_dir = ""
 
 [identity]
 # inherit：优先读 MaiBot 昵称/别名；fallback 用插件 display_name
+# EN: inherit: use MaiBot nickname/alias first; fallback: use the plugin display_name.
 mode = "inherit"
 
 [llm]
 # inherit_host：一键套用 MaiBot 模型配置里的任务名（推荐，凭据留在宿主）
+# EN: inherit_host: reuse a MaiBot model-task name (recommended — credentials stay in the host).
 mode = "inherit_host"
 task_name = ""
 # custom 时独立填写（真实值只在部署环境填，不提交）
+# EN: Fill these only for mode = custom (put real values only in deployment; never commit them).
 provider = "openai-compatible"
 base_url = ""
 api_key = ""
@@ -27,16 +32,19 @@ model = ""
 
 [targets]
 # 填入允许主动发言/发说说的聊天流标识，仅部署环境配置
+# EN: Chat-stream IDs allowed to receive proactive messages/posts; configure only in your deployment.
 stream_ids = []
 
 [access]
 # 管理员身份、插件/provider 黑白名单只写占位标识，不提交真实 QQ/飞书 ID
+# EN: Admin identities and plugin/provider allow/deny lists — use placeholders only; never commit real QQ/Feishu IDs.
 admin_ids = []
 plugin_allowlist = []
 plugin_blacklist = []
 
 [self_service]
 # 开源版与私有部署默认都关闭；开启后仍需管理员审核/显式启用生产 provider
+# EN: Off by default in open-source and private deployments; enabling still requires admin review/explicit production-provider opt-in.
 enabled = false
 max_disk_mb = 128
 max_runtime_seconds = 300
@@ -44,10 +52,12 @@ allow_network = false
 
 [stats]
 # 启用插件后默认开；关闭不删数据，仅停止更新和展示
+# EN: On by default when the plugin is enabled; turning it off keeps data but stops updates/display.
 enabled = true
 
 [world]
 # 场景世界是可选重模块，默认关闭；自动用模型按需扩展新场景也默认关闭
+# EN: The scene world is an optional heavy module (off by default); model-driven auto-expansion is also off by default.
 enabled = false
 auto_expand = false
 social_enabled = false
@@ -57,11 +67,13 @@ weather_latitude = 39.9042
 weather_longitude = 116.4074
 weather_cache_minutes = 30
 # 家务计时：浮动时间比例 0–0.5（0=不浮动）；chore_instant=true 可全局瞬间完成
+# EN: Chore timing jitter 0–0.5 (0 = no jitter); chore_instant=true completes chores instantly.
 chore_jitter_ratio = 0.10
 chore_instant = false
 
 [autonomy]
 # 醒着且手头没在忙时，纯代码判断是否到点轻推她“想想接下来干嘛”
+# EN: While awake and idle, pure code decides when to gently nudge her to think about what to do next.
 idle_nudge_minutes = 90
 max_idle_nudges_per_day = 4
 quiet_start_hour = 23
@@ -69,6 +81,7 @@ quiet_end_hour = 8
 
 [memory]
 # 每层记忆的总字数容量，超了就压缩最不重要/最少回忆的条目（定量空间遗忘）
+# EN: Character budget for each memory layer; over budget, least-important/least-recalled entries are compressed (quantitative forgetting).
 day_chars = 8400
 month_chars = 7200
 year_chars = 6000
@@ -77,6 +90,7 @@ public_chars = 6000
 
 [admin]
 # 只读本机后台，默认关；host 默认仅回环，token 空则拒绝启动
+# EN: Local read-only admin server, off by default; host defaults to loopback and an empty token refuses to start.
 enabled = false
 host = "127.0.0.1"
 port = 18765
@@ -87,12 +101,15 @@ ai_token = ""
 ai_write = false
 observer_public = false
 # 观察层来源拦截（默认空 = 不拦；部署时填服务器出口 IP / 容器内网 IP）
+# EN: Observer source blocking list (empty = off; e.g. server egress IP / container internal IP in deployment).
 observer_block_ips = []
 # 宿主机解锁 key：访问 https://<host>/observer?host_key=<key> 后写入 HttpOnly cookie
+# EN: Host unlock key: visiting https://<host>/observer?host_key=<key> sets an HttpOnly cookie.
 observer_host_key = ""
 
 [health]
 # 显式开启即视为同意周期记录；必须 female 且 profile_age >= cycle_min_age
+# EN: Explicitly enabling means consenting to cycle logs; requires female and profile_age >= cycle_min_age.
 cycle_enabled = false
 profile_sex = ""
 profile_age = 0
@@ -100,5 +117,6 @@ cycle_min_age = 15
 
 [providers]
 # 体验/创作 provider 默认关；示例 mock 只有显式启用才可调用
+# EN: Experience/creation providers are off by default; the mock example is callable only when explicitly enabled.
 enabled = false
 enabled_ids = []
