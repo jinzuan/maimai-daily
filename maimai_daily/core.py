@@ -12,12 +12,19 @@ from .hormones import bump_hormones, dopamine_reward_delta
 from .fitness import record_workout
 from .cognition import cognitive_failure_chance, cognitive_status
 from .nutrition import boost_nutrition_reserves
+from .sleep_system import (
+    DOZE_FORCED_ENERGY, DOZE_ENERGY, DOZE_MINUTES, DREAM_CHANCE,
+    auto_kind, auto_minutes, classify_sleep_kind, make_dream, stage_duration,
+    stage_for, stage_index_for_stage,
+)
 
 
 class SleepStage(str, Enum):
     AWAKE = "awake"
+    DOZING = "dozing"
     LIGHT = "light_sleep"
     DEEP = "deep_sleep"
+    REM = "rem_sleep"
 
 
 @dataclass
@@ -115,6 +122,11 @@ class SleepState:
     started_at: float | None = None
     expected_wake_at: float | None = None
     quality: float = 0.7
+    kind: str = "night"
+    stage_index: int = 0
+    stage_until: float | None = None
+    cycle: int = 0
+    rem_count: int = 0
 
 
 @dataclass
@@ -128,6 +140,9 @@ class LifeState:
     courses: list[dict[str, Any]] = field(default_factory=list)
     course_progress: dict[str, Any] = field(default_factory=dict)
     sleep_log: list[dict[str, Any]] = field(default_factory=list)
+    last_dream: dict[str, Any] | None = None
+    dream_count: int = 0
+    last_wake_at: float = 0.0
     activity: Activity | None = None
     commitments: list[Commitment] = field(default_factory=list)
     energy: float = 0.7
@@ -300,6 +315,9 @@ class LifeEngine:
             obligations=raw.get("obligations", []), courses=raw.get("courses", []),
             course_progress=raw.get("course_progress", {}),
             sleep_log=raw.get("sleep_log", []),
+            last_dream=raw.get("last_dream") or None,
+            dream_count=int(raw.get("dream_count") or 0),
+            last_wake_at=float(raw.get("last_wake_at") or 0.0),
             activity=Activity(**raw["activity"]) if raw.get("activity") else None,
             commitments=[Commitment(**x) for x in raw.get("commitments", [])],
             energy=raw.get("energy", 0.7), mood=raw.get("mood", 0.6),
@@ -628,27 +646,113 @@ class LifeEngine:
         buf[index] = {**buf[index], "text": clean, "edited": True}
         return {"deleted": False, "old": old, "text": clean}
 
-    def start_sleep(self, now: float, expected_wake_at: float, stage: str = SleepStage.LIGHT.value) -> None:
-        if stage not in (SleepStage.LIGHT.value, SleepStage.DEEP.value):
+    def start_sleep(self, now: float, expected_wake_at: float,
+                    stage: str = SleepStage.LIGHT.value, kind: str | None = None) -> None:
+        if stage not in (SleepStage.LIGHT.value, SleepStage.DEEP.value, SleepStage.REM.value):
             raise RuntimeError("无效睡眠阶段")
-        self.state.sleep = SleepState(stage=stage, started_at=now, expected_wake_at=expected_wake_at)
+        if kind not in ("night", "nap"):
+            kind = classify_sleep_kind(now, expected_wake_at)
+        idx = stage_index_for_stage(stage)
+        self.state.sleep = SleepState(
+            stage=stage, started_at=now, expected_wake_at=expected_wake_at,
+            kind=kind, stage_index=idx,
+            stage_until=now + stage_duration(kind, idx) * 60.0)
         self.state.phase = "sleeping"
         bump_hormones(self.state, {"melatonin": 0.20})
-        self._event(now, "sleep_start", "准备睡了")
+        self._event(now, "sleep_start", "准备睡了", sleep_kind=kind)
+
+    def start_doze(self, now: float, minutes: float = DOZE_MINUTES) -> bool:
+        """困得点头：先打盹，不立刻算正式睡着；没人管会自己滑进睡眠。"""
+        if self.state.sleep.stage != SleepStage.AWAKE.value:
+            return False
+        if self.state.activity is not None:
+            self.state.activity = None
+            self._event(now, "activity_end", "困得撑不住了，先停下手头的事")
+        kind = auto_kind(now)
+        self.state.sleep = SleepState(
+            stage=SleepStage.DOZING.value, started_at=now, quality=0.55,
+            kind=kind, stage_index=0,
+            stage_until=now + max(1.0, float(minutes)) * 60.0)
+        self.state.phase = "sleeping"
+        self._event(now, "sleep_doze", "困得直打盹……")
+        return True
+
+    def _auto_doze_due(self, now: float) -> bool:
+        e = float(self.state.energy)
+        if e > DOZE_ENERGY:
+            return False
+        forced = e <= DOZE_FORCED_ENERGY
+        lw = float(self.state.last_wake_at or 0.0)
+        if lw and now - lw < (600.0 if forced else 1800.0):
+            return False
+        if not forced and self.state.activity is not None:
+            return False
+        return True
+
+    def sleep_progress(self, now: float, rng: random.Random | None = None) -> dict[str, Any]:
+        """时间流逝时推进睡眠：打盹→睡着、夜睡/午休周期、REM 偶发梦。"""
+        out: dict[str, Any] = {}
+        rng = rng or random
+        s = self.state.sleep
+        if s.stage == SleepStage.AWAKE.value:
+            if self._auto_doze_due(now) and self.start_doze(now):
+                out["doze_started"] = True
+            return out
+        if s.stage == SleepStage.DOZING.value:
+            if s.stage_until is not None and now >= s.stage_until:
+                kind = s.kind if s.kind in ("night", "nap") else auto_kind(now)
+                mins = auto_minutes(kind)
+                self.state.sleep = SleepState(
+                    stage=SleepStage.LIGHT.value, started_at=now,
+                    expected_wake_at=now + mins * 60.0, quality=s.quality,
+                    kind=kind, stage_index=0,
+                    stage_until=now + stage_duration(kind, 0) * 60.0)
+                self._event(now, "sleep_start", "打盹滑进了睡眠", sleep_kind=kind)
+                out.update(fell_asleep=True, kind=kind)
+            return out
+        if s.stage_until is None:
+            s.stage_index = stage_index_for_stage(s.stage)
+            s.stage_until = now + stage_duration(s.kind, s.stage_index) * 60.0
+        changes: list[str] = []
+        for _ in range(64):
+            if s.stage_until is None or now < s.stage_until:
+                break
+            if s.stage_index >= 3:
+                s.cycle += 1
+                next_index = 0
+            else:
+                next_index = s.stage_index + 1
+            s.stage_index = next_index
+            s.stage = stage_for(s.kind, next_index)
+            s.stage_until = float(s.stage_until) + stage_duration(s.kind, next_index) * 60.0
+            changes.append(s.stage)
+            if s.stage == SleepStage.REM.value:
+                s.rem_count += 1
+                if s.kind == "night" and rng.random() < DREAM_CHANCE:
+                    self.state.last_dream = {"ts": now, "text": make_dream(rng),
+                                              "kind": "rem"}
+                    self.state.dream_count += 1
+                    out["dream"] = True
+        if changes:
+            out["stage_changes"] = changes
+            out["stage"] = s.stage
+        return out
 
     def interrupt_sleep(self, now: float, reason: str = "message", force: bool = False) -> bool:
         """浅睡可被消息/提及弄醒；深睡只记录扰动，除非显式 force。"""
         s = self.state.sleep
         if s.stage == SleepStage.AWAKE.value:
             return False
-        if s.stage == SleepStage.LIGHT.value or force:
-            self.wake_up(now)
+        if s.stage in (SleepStage.LIGHT.value, SleepStage.REM.value,
+                       SleepStage.DOZING.value) or force:
+            self.wake_up(now, wake_style="startled")
             self._event(now, "sleep_interrupted", f"睡眠被{reason}打断，醒了")
             return True
         self._event(now, "sleep_disturbed", f"深睡中被{reason}打扰，但还没醒")
         return False
 
-    def wake_up(self, now: float, continue_sleep_until: float | None = None) -> dict[str, Any]:
+    def wake_up(self, now: float, continue_sleep_until: float | None = None,
+                wake_style: str = "slow") -> dict[str, Any]:
         s = self.state.sleep
         if s.stage == SleepStage.AWAKE.value:
             return {"woke": False, "reason": "already_awake"}
@@ -657,13 +761,16 @@ class LifeEngine:
             self._event(now, "sleep_again", "醒了但还不想起，再眯一会儿")
             return {"woke": False, "sleep_again_until": continue_sleep_until}
         slept_min = max(0.0, (now - (s.started_at or now)) / 60)
+        was_doze = s.stage == SleepStage.DOZING.value
         expected_min = max(1.0, ((s.expected_wake_at or now) - (s.started_at or now)) / 60)
-        over = slept_min - expected_min
+        over = 0.0 if was_doze else slept_min - expected_min
         overtime = max(0, int(over))
+        style = wake_style if wake_style in ("slow", "startled") else "slow"
         self.state.sleep_log.append({
             "start": s.started_at, "end": now, "slept_minutes": int(slept_min),
             "expected_minutes": int(expected_min), "overtime_minutes": overtime,
-            "quality": float(s.quality)})
+            "quality": float(s.quality), "kind": ("doze" if was_doze else s.kind),
+            "wake_style": style})
         if len(self.state.sleep_log) > 120:
             del self.state.sleep_log[:-120]
         # 按睡眠时长与质量恢复；上限9小时，睡过头只轻微扣分（软模拟，不是医学公式）。
@@ -672,11 +779,15 @@ class LifeEngine:
         self.state.energy = _clamp(self.state.energy + energy_delta)
         self.state.sleep = SleepState(stage=SleepStage.AWAKE.value, quality=s.quality)
         self.state.phase = "awake"
+        self.state.last_wake_at = now
         bump_hormones(self.state, {"melatonin": -0.20})
-        self._event(now, "wake", f"醒了（睡了约{int(slept_min)}分钟，超时{overtime}分钟）",
-                    overtime_minutes=overtime, energy_delta=round(energy_delta, 3))
+        label = "突然惊醒" if style == "startled" else "缓慢醒来"
+        self._event(now, "wake", f"{label}（睡了约{int(slept_min)}分钟，超时{overtime}分钟）",
+                    overtime_minutes=overtime, energy_delta=round(energy_delta, 3),
+                    wake_style=style)
         return {"woke": True, "slept_minutes": int(slept_min),
-                "overtime_minutes": overtime, "energy_delta": round(energy_delta, 3)}
+                "overtime_minutes": overtime, "energy_delta": round(energy_delta, 3),
+                "wake_style": style}
 
     def tick(self, now: float) -> dict[str, Any]:
         """只产生到期提示；是否继续睡/起床由模型决定。"""

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,6 +19,7 @@ from .schedule import due_hints, schedule_for_date, sleep_regularity
 from .guardian import is_dead, settle_if_fatal
 from .injury import heal_injuries, injury_summary
 from .metric_history import HISTORY_NAME, append_sample
+from .sleep_system import choose_wake_style, sleepiness_label, sleepiness_percent
 
 
 class DailyService:
@@ -171,8 +173,25 @@ class DailyService:
         self.engine.start_sleep(self.clock(), expected_wake_at, stage)
         self.save()
 
-    def wake_up(self, continue_sleep_until: float | None = None) -> dict[str, Any]:
-        r = self.engine.wake_up(self.clock(), continue_sleep_until)
+    def start_doze(self) -> bool:
+        did = self.engine.start_doze(self.clock())
+        if did:
+            self.save()
+        return did
+
+    def sleep_progress(self) -> dict[str, Any]:
+        """由 watcher 每 30s 调用：推进睡眠周期 / 打盹 / 偶发梦。"""
+        r = self.engine.sleep_progress(self.clock(), rng=random)
+        if r:
+            self.save()
+        return r
+
+    def wake_up(self, continue_sleep_until: float | None = None,
+                wake_style: str | None = None) -> dict[str, Any]:
+        if wake_style is None and continue_sleep_until is None:
+            wake_style = choose_wake_style(random)
+        r = self.engine.wake_up(self.clock(), continue_sleep_until,
+                                wake_style=wake_style or "slow")
         if r.get("woke") and self.engine.state.sleep_log:
             last = self.engine.state.sleep_log[-1]
             r["sleep_quality"] = last.get("quality")
@@ -282,6 +301,11 @@ class DailyService:
         injury = injury_summary(st, self.clock())
         return {
             "date": st.date, "phase": st.phase, "sleep_stage": st.sleep.stage,
+            "sleep_kind": st.sleep.kind if st.sleep.stage != "awake" else "",
+            "sleep_cycle": st.sleep.cycle,
+            "sleepiness": sleepiness_percent(st.energy),
+            "sleepiness_state": sleepiness_label(st.energy),
+            "last_dream": st.last_dream,
             "energy": st.energy, "mood": st.mood, "social_battery": st.social_battery,
             "satiety": st.satiety, "satiety_percent": round(st.satiety * 100),
             "satiety_state": satiety_band(st.satiety),

@@ -31,6 +31,18 @@ def _append_state_sense_bits(bits: list[str], status: dict[str, Any]) -> None:
         bits.append("营养感觉：" + "；".join(str(x) for x in nutrient_feelings[:4]))
 
 
+def _sleep_status_bits(status: dict[str, Any]) -> list[str]:
+    bits: list[str] = []
+    if status.get("sleepiness_state"):
+        bits.append(f"困意 {status.get('sleepiness', 0)}/100（{status['sleepiness_state']}）")
+    dream = status.get("last_dream")
+    if isinstance(dream, dict) and dream.get("text"):
+        bits.append("最近做的梦：" + str(dream["text"]) +
+                    "（只是梦，不会自动进记忆；想留就用 life_daynote_add(source='dream')，"
+                    "想分享就在群里自然说，也可以不记）")
+    return bits
+
+
 class LifeToolsMixin:
     @Tool(
         "life_status",
@@ -76,13 +88,16 @@ class LifeToolsMixin:
             name = self.config.plugin.display_name
         phase_text = "醒着"
         if status.get("phase") == "sleeping":
-            phase_text = {"light_sleep": "浅睡中", "deep_sleep": "深睡中"}.get(status.get("sleep_stage"), "睡着")
+            phase_text = {"light_sleep": "浅睡中", "deep_sleep": "深睡中",
+                          "rem_sleep": "快速眼动（REM）中", "dozing": "打盹中"}.get(
+                status.get("sleep_stage"), "睡着")
         elif status.get("phase") == "busy":
             phase_text = "在忙"
         bits = [f"{name} · {status.get('date')} · {phase_text}",
                 f"精力 {round(float(status.get('energy', 0)) * 100)}/100",
                 f"心情 {round(float(status.get('mood', 0)) * 100)}/100",
                 f"社交电量 {round(float(status.get('social_battery', 0)) * 100)}/100"]
+        bits += _sleep_status_bits(status)
         if self.config.stats.enabled:
             satiety_note = {"full": "（有点撑）",
                             "uncomfortable": "（撑得难受，行动受阻）",
@@ -535,10 +550,11 @@ class LifeToolsMixin:
 
     @Tool(
         "life_sleep",
-        brief_description="睡觉、醒来或再眯一会儿",
-        detailed_description="action=start 睡（分钟数默认 480）；action=wake 醒来；action=snooze 醒了继续睡（分钟数默认 30）。睡着时不要主动发消息。",
+        brief_description="睡觉、打盹、醒来或再眯一会儿",
+        detailed_description=("action=start 睡（分钟数默认 480；≤180 是午休）；action=doze 打个盹（没人管 10 分钟后会睡着）；"
+                              "action=wake 醒来（可能是缓慢醒来或惊醒）；action=snooze 再眯（分钟数默认 30）。睡着时不要主动发消息。"),
         parameters={
-            "action": {"type": "string", "required": True, "description": "start / wake / snooze"},
+            "action": {"type": "string", "required": True, "description": "start / doze / wake / snooze"},
             "minutes": {"type": "integer", "description": "睡多久或再眯多少分钟"},
         },
     )
@@ -550,21 +566,37 @@ class LifeToolsMixin:
             if action == "start":
                 mins = int(minutes) if minutes and minutes > 0 else 480
                 svc.start_sleep(time.time() + mins * 60)
-                return {"success": True, "description": "ok", "content": f"准备睡了，大概 {mins} 分钟后再叫你。"}
+                kind = svc.engine.state.sleep.kind
+                label = "午休" if kind == "nap" else "睡觉"
+                return {"success": True, "description": "ok",
+                        "content": f"准备{label}了，大概 {mins} 分钟后再叫你。", "sleep_kind": kind}
+            if action == "doze":
+                if svc.engine.state.sleep.stage != "awake":
+                    return {"success": False, "description": "already_sleeping", "error": "现在已经困得迷糊了。"}
+                if not svc.start_doze():
+                    return {"success": False, "description": "not_awake", "error": "现在没在醒着。"}
+                return {"success": True, "description": "ok",
+                        "content": "困得直打盹……没人管的话 10 分钟后会真的睡着。"}
             if action == "wake":
                 r = svc.wake_up()
                 if r.get("woke"):
                     extra = self._apply_sleep_health(r)
                     if extra["applied"]:
                         r["health_applied"] = extra["applied"]
-                return {"success": True, "description": "ok", "content": "醒了。" if r.get("woke") else "本来就是醒着的。", **r}
+                if not r.get("woke"):
+                    text = "本来就是醒着的。"
+                elif r.get("wake_style") == "startled":
+                    text = "突然惊醒了。"
+                else:
+                    text = "慢慢醒来了。"
+                return {"success": True, "description": "ok", "content": text, **r}
             if action == "snooze":
                 if self._service is None or self._service.engine.state.sleep.stage == "awake":
                     return {"success": False, "description": "not_sleeping", "error": "现在没在睡，没法再眯。"}
                 mins = int(minutes) if minutes and minutes > 0 else 30
                 r = svc.wake_up(time.time() + mins * 60)
                 return {"success": True, "description": "ok", "content": f"醒了但还不想起，再眯 {mins} 分钟。", **r}
-            return {"success": False, "description": "bad_action", "error": "action 只能是 start / wake / snooze。"}
+            return {"success": False, "description": "bad_action", "error": "action 只能是 start / doze / wake / snooze。"}
         except Exception as exc:
             return {"success": False, "description": "state_error", "error": f"睡眠状态更新失败：{type(exc).__name__}"}
 

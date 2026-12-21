@@ -65,6 +65,7 @@ def schedule_for_date(rows: list[dict[str, Any]], date_text: str) -> list[dict[s
 
 
 def sleep_regularity(logs: list[dict[str, Any]], last_n: int = 7) -> float | None:
+    logs = [row for row in logs if row.get("kind") not in ("nap", "doze")]
     starts = []
     for row in logs[-last_n:]:
         try:

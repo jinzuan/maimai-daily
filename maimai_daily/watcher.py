@@ -197,6 +197,11 @@ class DailyWatcherMixin:
         return bool(out)
 
     @staticmethod
+    def _log_sleep_progress(changes: dict) -> None:
+        if changes:
+            logger.info("sleep progress: %s", changes)
+
+    @staticmethod
     def _apply_hint_dedupe(last: dict[str, bool], hints: dict, delivered_hints: set[str]) -> None:
         for key in HINT_KEYS:
             if not hints.get(key):
@@ -220,6 +225,7 @@ class DailyWatcherMixin:
                     await self._proactive_due(
                         "半夜被尿意或便意憋醒了。先上厕所（life_toilet），再看看要不要继续睡；"
                         "别把这种细节发群消息。", "daily life urge_wake")
+                self._log_sleep_progress(svc.sleep_progress())
                 if activity_auto_close_due(svc.engine.state, now):
                     closed = svc.engine.abandon_activity(now)
                     if closed:

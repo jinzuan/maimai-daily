@@ -1,10 +1,10 @@
-# 接口与拓展参考（v0.1.0）
+# 接口与拓展参考（v0.1.1）
 
 ## 0. 设计愿景（先读）
 
 目标有两条：**给麦麦一条自己的生活线** + **人格驱动的拓展底座**——不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。**外部扩展也是插件**（接 VM 当电脑、控制电脑、玩游戏、做图、搞东西…），让生活线更贴这只机器人。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
 
-当前（v0.1.0）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；**没有**通用 PersonaProfile schema / 通用 hook bus。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
+当前（v0.1.1）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；**没有**通用 PersonaProfile schema / 通用 hook bus。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
 
 
 > 当前公开接口不是冻结的 SDK ABI；字段/工具签名以仓库代码为准。改扩展时优先走下面这些既有入口，不另建平行状态。
@@ -115,7 +115,7 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
 ## 10. 扩展验收清单
 
 - [ ] 读 `tests/test_quality.py`、`tests/test_docs_consistency.py`，保持长行0、函数≤120、plugin≤360。
-- [ ] `python -m unittest discover -s tests -q`（当前 389）。
+- [ ] `python -m unittest discover -s tests -q`（当前 396）。
 - [ ] `python -m compileall -q maimai_daily plugin.py`；docs 相对链接能解析；`WORLD_GUIDE` 镜像一致。
 - [ ] 配置三边同步；新字段有文档；危险开关默认 false。
 - [ ] 数据只写 `data_dir`；没有新 sqlite/外部路径；旧的 `data_dir` 守卫仍生效。

@@ -1,0 +1,117 @@
+"""睡眠期的小系统：生理周期、REM 偶发梦、打盹与清醒方式（纯标准库）。
+
+这里只做“困了/睡着了以后身体会怎样”的软模拟；梦境只是虚构体验，不是事实记忆。
+"""
+from __future__ import annotations
+
+import random
+from typing import Any
+
+from .timeutil import local_dt
+
+LIGHT_SLEEP = "light_sleep"
+DEEP_SLEEP = "deep_sleep"
+REM_SLEEP = "rem_sleep"
+DOZING = "dozing"
+
+# 累计分钟边界 -> 到达该边界时该阶段结束，进入下一项。
+NIGHT_CYCLE = ((25.0, LIGHT_SLEEP), (60.0, DEEP_SLEEP),
+               (78.0, LIGHT_SLEEP), (90.0, REM_SLEEP))
+NAP_CYCLE = ((20.0, LIGHT_SLEEP), (35.0, DEEP_SLEEP),
+             (50.0, LIGHT_SLEEP), (60.0, REM_SLEEP))
+
+DREAM_CHANCE = 0.20          # 夜间睡眠每次进入 REM 的做梦概率（偶发）
+DOZE_ENERGY = 0.26           # 精力低于此值：没事做就会打盹
+DOZE_FORCED_ENERGY = 0.12    # 精力低到这个程度：再忙也撑不住，会打盹
+DOZE_MINUTES = 10.0          # 打盹多久没人管会真的睡着
+AUTO_NAP_MINUTES = 45
+AUTO_NIGHT_MINUTES = 480.0
+WAKE_STARTLED_CHANCE = 0.18  # 醒来时偶发“惊醒”，其余为缓慢醒来
+
+
+def cycle_for(kind: str) -> tuple[tuple[float, str], ...]:
+    return NAP_CYCLE if kind == "nap" else NIGHT_CYCLE
+
+
+def stage_duration(kind: str, index: int) -> float:
+    plan = cycle_for(kind)
+    prev = 0.0 if index == 0 else plan[index - 1][0]
+    return max(1.0, plan[index][0] - prev)
+
+
+def stage_for(kind: str, index: int) -> str:
+    return cycle_for(kind)[index % 4][1]
+
+
+def stage_index_for_stage(stage: str) -> int:
+    """旧存档的 stage 没带 index 时，退回最靠近的周期位置。"""
+    return {"light_sleep": 0, "deep_sleep": 1, "rem_sleep": 3}.get(stage, 0)
+
+
+def classify_sleep_kind(now: float, expected_wake_at: float | None) -> str:
+    """短睡/午休= nap；夜间长睡= night。只看时长与大致时段，不猜具体人设。"""
+    if expected_wake_at is None:
+        return "night"
+    minutes = max(0.0, (float(expected_wake_at) - float(now)) / 60.0)
+    if minutes <= 180:
+        return "nap"
+    if 11 <= local_dt(now).hour < 18 and minutes <= 240:
+        return "nap"
+    return "night"
+
+
+def auto_kind(now: float) -> str:
+    """困到自动打盹/睡着时用：白天→午休，其它→夜睡。"""
+    return "nap" if 11 <= local_dt(now).hour < 18 else "night"
+
+
+def auto_minutes(kind: str) -> float:
+    return AUTO_NAP_MINUTES if kind == "nap" else AUTO_NIGHT_MINUTES
+
+
+def sleepiness_percent(energy: float) -> int:
+    return max(0, min(100, round((1.0 - float(energy)) * 100)))
+
+
+def sleepiness_label(energy: float) -> str:
+    e = float(energy)
+    if e <= DOZE_FORCED_ENERGY:
+        return "困极了"
+    if e <= DOZE_ENERGY:
+        return "很困，会打盹"
+    if e <= 0.45:
+        return "有点困"
+    return "不困"
+
+
+def choose_wake_style(rng: Any = None) -> str:
+    r = rng or random
+    return "startled" if r.random() < WAKE_STARTLED_CHANCE else "slow"
+
+
+_DREAM_SCENES = (
+    "站在一片会发光的麦田里，麦穗风一吹就变成小铃铛",
+    "走进一间没有尽头的图书馆，书架一层层长到了云里",
+    "坐在一辆开往海边的慢车上，窗外下着柠檬色的雨",
+    "在厨房煮一锅面，揭开锅盖，飘出来的全是软软的云",
+    "和一只会说话的猫坐在屋顶看月亮，它说今晚别急着醒",
+    "变成一只鸟落在很高的电线上，看城市一盏盏亮起来",
+    "推开一扇门，发现是小时候的教室，黑板上的字游来游去",
+    "和看不清脸的人走在雨后的街上，影子被路灯拉得很长",
+    "在雪地里捡到一枚会发热的硬币，上面刻着今天的日期",
+    "沿着一条很长的走廊慢慢走，墙上挂满了会眨眼的钟",
+)
+_DREAM_TWISTS = (
+    "刚要说话，声音却变成了一串纸飞机。",
+    "伸手去摸，指尖碰到的是温热的阳光。",
+    "忽然下起薄荷味的小雨，所有影子都开始唱歌。",
+    "回头一看，来时的路已经变成一片海。",
+    "有人叫我的名字，声音像从很远的水底传上来。",
+    "醒来还惦记着那锅面，好像真的偷吃过一口。",
+    "所有的钟都一起倒着走，风把我的名字吹成了两半。",
+)
+
+
+def make_dream(rng: Any = None) -> str:
+    r = rng or random
+    return f"梦见自己{r.choice(_DREAM_SCENES)}；{r.choice(_DREAM_TWISTS)}"

@@ -326,7 +326,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     var s=d.status||{},w=d.world||{};
     var path=(w.path||[]).join(' › ')||'还没进入世界';
     var ph={busy:'在忙',awake:'醒着',sleeping:'睡觉中'}[s.phase]||s.phase||'—';
-    var st={awake:'醒着',light_sleep:'浅睡',deep_sleep:'深睡'}[s.sleep_stage]||'';
+  var st={awake:'醒着',dozing:'打盹',light_sleep:'浅睡',deep_sleep:'深睡',rem_sleep:'REM'}[s.sleep_stage]||'';
     var ex={indoor:'室内',outdoor:'室外',semi_open:'半开放'}[w.exposure]||w.exposure||'—';
     return '<div><div class="k">LOCATION · 地点</div><div class="v big">'+esc(w.name||'未进入场景')+
       '</div><div class="vsub">'+esc(path)+'</div></div>'+

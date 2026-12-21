@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 VISIBLE_STATUS_KEYS = (
-    "date", "phase", "sleep_stage", "energy", "mood", "social_battery", "satiety",
+    "date", "phase", "sleep_stage", "sleep_kind", "sleepiness", "sleepiness_state",
+    "last_dream", "energy", "mood", "social_battery", "satiety",
     "satiety_percent", "satiety_state", "activity_blocked", "satiety_max", "satiety_buff",
     "bladder", "bladder_percent", "bowel", "bowel_percent", "bladder_state", "bowel_state",
     "bowel_irritation", "excretion_max", "excretion_buff", "hydration", "hydration_percent",
