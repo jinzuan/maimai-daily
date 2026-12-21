@@ -1,14 +1,14 @@
 # v0.1.1 发布审计（睡眠系统更新）
 
-日期：2026-12-21。来源：内部 900.36.0 的脱敏公开快照。v0.1.0 tag/release 保持不动，本次新建 v0.1.1。
+日期：2026-12-21。来源：内部 900.36.0 的脱敏公开快照。v0.1.0 tag/release 保持不动，本次公开发布 v0.1.1。同日按用户要求把午休20–40分钟修正（内部900.36.1）合入同一 v0.1.1，并重打同 tag/资产；不另立公开号。
 
 ## 本轮范围
 
-- 新 `maimai_daily/sleep_system.py`：夜睡 90min/午休60min 周期、REM 20% 偶发梦、打盹阈值、醒来风格；
+- 新 `maimai_daily/sleep_system.py`：夜睡 90min/午休40min（建议20–40、默认30）周期、REM 20% 偶发梦、打盹阈值、醒来风格；
 - `LifeState.sleep` 新字段（kind/stage_index/stage_until/cycle/rem_count）；`LifeState.last_dream/dream_count/last_wake_at`；旧字段默认兼容；
 - `LifeState.sleep_progress`/`start_doze` 与 watcher 每30秒推进；`life_sleep` 加 doze、wake 风格；`life_status` 增困意/梦境提示；
 - 梦只写 `last_dream`，不进 day_buffer/events/sleep_log/MemoryLedger；
-- 版本：公开 0.1.1，内部 900.36.0；新增 `docs/SLEEP_SYSTEM_v0.36.md`。
+- 版本：公开 0.1.1，内部 900.36.1（午休修正合入）；新增 `docs/SLEEP_SYSTEM_v0.36.md`。
 - 不含私钥、真实 IP、token、私有路径、内部桥源码或测试夹具。
 
 ## 检查
@@ -28,3 +28,9 @@
 - 没有实际长期睡眠数据（只做单元测试+live部署后 12:22 自动 doze 观察）。
 - 周期/阈值是固定软模拟；energy 作为困意代理；无真实 EEG；REM 做梦与否是随机。
 - 现快照未把 `interrupt_sleep` 接到群消息/事件 hook（只有领域 API/测试）。
+
+
+## 合入午休 20–40 分钟修正（仍 v0.1.1）
+
+- 午休周期60→40分钟（浅10/深15/浅10/REM5）；自动午休45→30；life_sleep(start) 无 minutes 时白天30/夜480。
+- 396 tests OK；live reload 12:36:24 loaded=29、manifest900.36.1。

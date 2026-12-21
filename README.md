@@ -12,7 +12,7 @@
 
 <p align="center"><img src="assets/icon.png" width="148" alt="麦麦琐事插件图标：暖纸底、深绿手账、金色生活线、嫩芽与太阳"></p>
 
-**当前公开版：`0.1.2`**（首个公开快照 `0.1.0`） · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
+**当前公开版：`0.1.1`**（首个公开快照 `0.1.0`） · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
 
 > 这是一个**实验性尝试**，不是成熟产品。请先读下面的“为什么做这个”和“已知限制”。
 
@@ -128,7 +128,7 @@
 
 ## 版本与目录
 
-- 公开正式版：`0.1.2`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.36.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
+- 公开正式版：`0.1.1`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.36.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
 - 本仓库是内部 `900.36.1` 的脱敏快照，不是内部开发的完整历史。
 - `docs/ARCHITECTURE.md`：结构和数据流。
 - `docs/SLEEP_SYSTEM_v0.36.md`：睡眠周期 / REM 偶发做梦 / 打盹 / 惊醒缓醒。
@@ -141,4 +141,3 @@
 
 `AdminServer` 的观察层（`/observer`、`/api/observer/snapshot`、`/api/observer/metrics-history`）支持按来源 IP 的门禁：`admin.observer_block_ips` + `admin.observer_host_key`（宿主机用 `/observer?host_key=<key>` 解锁一次，写 HttpOnly cookie）；其它 IP 访客照旧；无 cookie 返回 302。反向代理需设可信 X-Real-IP。详见 docs/OBSERVER_ACCESS.md。
 - `docs/RELEASE_AUDIT_v0.1.1.md`：v0.1.1 睡眠系统发布审计。
-- `docs/RELEASE_AUDIT_v0.1.2.md`：v0.1.2 午休修正发布审计。
