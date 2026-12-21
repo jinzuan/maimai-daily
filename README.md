@@ -12,7 +12,7 @@
 
 <p align="center"><img src="assets/icon.png" width="148" alt="麦麦琐事插件图标：暖纸底、深绿手账、金色生活线、嫩芽与太阳"></p>
 
-**当前公开版：`0.1.1`**（首个公开快照 `0.1.0`） · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
+**当前公开版：`0.1.2`**（首个公开快照 `0.1.0`） · MaiBot 插件 id：`github.jinzuan.maimai-daily` · 许可证：MIT
 
 > 这是一个**实验性尝试**，不是成熟产品。请先读下面的“为什么做这个”和“已知限制”。
 
@@ -40,7 +40,7 @@
 给麦麦（显示名继承 MaiBot 人设，可回退 `display_name`）一套长效状态和工具：
 
 - **生活**：计划、活动、承诺、睡眠、精力/心情/压力、饱腹/水分、健康、伤害/疼痛。
-- **睡眠**：夜睡 90min 周期（浅/深/浅/REM）、午休、REM 偶发做梦；打盹→睡着、惊醒/缓醒；梦不自动进记忆。
+- **睡眠**：夜睡 90min 周期（浅/深/浅/REM）、午休 20–40 分钟（默认 30）、REM 偶发做梦；打盹→睡着、惊醒/缓醒；梦不自动进记忆。
 - **身体**：激素、心率/呼吸等生理模拟、营养（31 个字段 / 20 项储备）、月经周期（默认关闭）。
 - **世界**：可增长的场景、物件、植物、宠物、食物与腐败、烹饪/制作、家务、天气、医疗。
 - **环境**：房间温湿度、CO₂/O₂、PM2.5、窗/空调/暖气/净化器（都是模拟量，不是传感器）。
@@ -128,8 +128,8 @@
 
 ## 版本与目录
 
-- 公开正式版：`0.1.1`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.36.0`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
-- 本仓库是内部 `900.36.0` 的脱敏快照，不是内部开发的完整历史。
+- 公开正式版：`0.1.2`（无前缀）。内部开发版用大主版本 `900.x`（当前 `900.36.1`），前沿测试版用 `800.x`；规则见 `docs/VERSIONING.md`。
+- 本仓库是内部 `900.36.1` 的脱敏快照，不是内部开发的完整历史。
 - `docs/ARCHITECTURE.md`：结构和数据流。
 - `docs/SLEEP_SYSTEM_v0.36.md`：睡眠周期 / REM 偶发做梦 / 打盹 / 惊醒缓醒。
 - `docs/AI_GUIDE.md`：给 AI 的上手/改动/审查指南；`docs/ICON.md`：图标「生活线手账」设计说明；`docs/EXTENSION_REFERENCE.md`：接口与拓展参考。
@@ -141,3 +141,4 @@
 
 `AdminServer` 的观察层（`/observer`、`/api/observer/snapshot`、`/api/observer/metrics-history`）支持按来源 IP 的门禁：`admin.observer_block_ips` + `admin.observer_host_key`（宿主机用 `/observer?host_key=<key>` 解锁一次，写 HttpOnly cookie）；其它 IP 访客照旧；无 cookie 返回 302。反向代理需设可信 X-Real-IP。详见 docs/OBSERVER_ACCESS.md。
 - `docs/RELEASE_AUDIT_v0.1.1.md`：v0.1.1 睡眠系统发布审计。
+- `docs/RELEASE_AUDIT_v0.1.2.md`：v0.1.2 午休修正发布审计。

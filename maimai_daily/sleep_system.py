@@ -17,14 +17,14 @@ DOZING = "dozing"
 # 累计分钟边界 -> 到达该边界时该阶段结束，进入下一项。
 NIGHT_CYCLE = ((25.0, LIGHT_SLEEP), (60.0, DEEP_SLEEP),
                (78.0, LIGHT_SLEEP), (90.0, REM_SLEEP))
-NAP_CYCLE = ((20.0, LIGHT_SLEEP), (35.0, DEEP_SLEEP),
-             (50.0, LIGHT_SLEEP), (60.0, REM_SLEEP))
+NAP_CYCLE = ((10.0, LIGHT_SLEEP), (25.0, DEEP_SLEEP),
+             (35.0, LIGHT_SLEEP), (40.0, REM_SLEEP))
 
 DREAM_CHANCE = 0.20          # 夜间睡眠每次进入 REM 的做梦概率（偶发）
 DOZE_ENERGY = 0.26           # 精力低于此值：没事做就会打盹
 DOZE_FORCED_ENERGY = 0.12    # 精力低到这个程度：再忙也撑不住，会打盹
 DOZE_MINUTES = 10.0          # 打盹多久没人管会真的睡着
-AUTO_NAP_MINUTES = 45
+AUTO_NAP_MINUTES = 30
 AUTO_NIGHT_MINUTES = 480.0
 WAKE_STARTLED_CHANCE = 0.18  # 醒来时偶发“惊醒”，其余为缓慢醒来
 
@@ -67,6 +67,11 @@ def auto_kind(now: float) -> str:
 
 def auto_minutes(kind: str) -> float:
     return AUTO_NAP_MINUTES if kind == "nap" else AUTO_NIGHT_MINUTES
+
+
+def default_sleep_minutes(now: float) -> int:
+    """没填分钟时：白天午休默认 30，夜里长睡默认 480。"""
+    return int(auto_minutes(auto_kind(now)))
 
 
 def sleepiness_percent(energy: float) -> int:

@@ -19,7 +19,7 @@
 - 相对链接：0 缺失；`WORLD_GUIDE`（runtime 与 docs 镜像逐字相等）。
 - manifest：`version=0.1.1`，`license=MIT`，`id=github.jinzuan.maimai-daily`；JSON可解析。
 - 禁止文件 0；新文件里没有密钥/IP/昵称/私有路径。
-- 全树扫描剩余 6 条白名单：AUTHORS 作者署名（碳酸月球）、v0.1.0 审计中两条示例 SHA 与扫描里写的 `BEGIN PRIVATE KEY` 字样、gateway 里两处 `C:\` 默认 Node/SystemRoot 路径。非新泄漏。
+- 全树扫描剩余 6 条白名单：AUTHORS 作者署名（有意，见作者表）、v0.1.0 审计中两条示例 SHA 与扫描里写的 `BEGIN PRIVATE KEY` 字样、gateway 里两处 `C:\` 默认 Node/SystemRoot 路径。非新泄漏。
 - 顺手把 `docs/OBSERVER_ACCESS.md` 里2处旧昵称改为中性的“同出口的机器人”。
 - zip 内容复扫（打包后）与发布资产 SHA 见 Release 说明。
 

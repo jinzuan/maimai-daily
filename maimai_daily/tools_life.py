@@ -16,6 +16,7 @@ from maimai_daily.world import WorldStore
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.income_sources import claim_income, list_income_sources
 from maimai_daily.timeutil import owner_tz
+from maimai_daily.sleep_system import default_sleep_minutes
 from maimai_daily.injury import add_injury, injury_summary, treat_injury
 
 logger = logging.getLogger(__name__)
@@ -551,7 +552,7 @@ class LifeToolsMixin:
     @Tool(
         "life_sleep",
         brief_description="睡觉、打盹、醒来或再眯一会儿",
-        detailed_description=("action=start 睡（分钟数默认 480；≤180 是午休）；action=doze 打个盹（没人管 10 分钟后会睡着）；"
+        detailed_description=("action=start 睡（午休建议 20–40 分钟，白天不填分钟默认 30；夜里默认 480）；action=doze 打个盹（没人管 10 分钟后会睡着）；"
                               "action=wake 醒来（可能是缓慢醒来或惊醒）；action=snooze 再眯（分钟数默认 30）。睡着时不要主动发消息。"),
         parameters={
             "action": {"type": "string", "required": True, "description": "start / doze / wake / snooze"},
@@ -564,7 +565,7 @@ class LifeToolsMixin:
         if err: return err
         try:
             if action == "start":
-                mins = int(minutes) if minutes and minutes > 0 else 480
+                mins = int(minutes) if minutes and minutes > 0 else default_sleep_minutes(time.time())
                 svc.start_sleep(time.time() + mins * 60)
                 kind = svc.engine.state.sleep.kind
                 label = "午休" if kind == "nap" else "睡觉"

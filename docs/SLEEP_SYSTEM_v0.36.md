@@ -1,4 +1,4 @@
-# 睡眠系统 v0.36（公开 v0.1.1）
+# 睡眠系统 v0.36（公开 v0.1.1；v0.1.2 修正午休）
 
 > 目标：睡眠不是一条“定时灯”，而是会自己往前走的身体节律：夜睡有周期、REM 偶发做梦、困了打盹、困极会睡着、醒来有缓有急。
 > 全部是软模拟，不是脑电/医疗测量。
@@ -22,8 +22,9 @@
 | kind | 一个周期 | 浅睡 | 深睡 | 浅睡 | REM |
 |---|---:|---:|---:|---:|---:|
 | night 夜睡 | 90 min | 0–25 | 25–60 | 60–78 | 78–90 |
-| nap 午休 | 60 min | 0–20 | 20–35 | 35–50 | 50–60 |
+| nap 午休 | 40 min | 0–10 | 10–25 | 25–35 | 35–40 |
 
+- 午休建议 **20–40 分钟**（不填分钟时白天默认 30）；自动打盹→睡着也按默认 30。
 - `start_sleep(now, expected_wake_at, stage="light_sleep")`：按 expected 时长分 kind（≤180 分钟或 11–18 点的长白觉→ nap，其余→ night）；默认从浅睡开始。也可以传入 `deep_sleep`/`rem_sleep` 作为起始阶段（兼容旧调用）。
 - `watcher` 每 30 秒（`advance_needs` 之后）调用 `svc.sleep_progress()`：当 `now >= stage_until` 就进入下一阶段；REM 结束后 `cycle += 1` 回到浅睡。没有事件打断就一直循环。
 - `wake_up` 记录 `sleep_log` 的 `kind`、`wake_style`。`sleep_regularity` 只算 `night` 主睡，nap/doze 不拉低作息规律度。
@@ -44,7 +45,7 @@
   - `energy ≤ 0.26` 且没有活动 → 进入 `dozing`（打盹）；有活动不会自动打盹。
   - `energy ≤ 0.12` → **再忙也撑不住**：清掉当前活动，进入 `dozing`。
   - 刚醒后 30 分钟内（困极的情况 10 分钟）不再自动打盹；避免立刻反复。
-- 打盹 10 分钟后没人管（`stage_until` 到点）→ 自动进入 `light_sleep`；按当前时段给 `kind`（11–18 点 nap，否则 night）和 auto 的 expected_wake（nap 45 分钟 / night 480 分钟）。
+- 打盹 10 分钟后没人管（`stage_until` 到点）→ 自动进入 `light_sleep`；按当前时段给 `kind`（11–18 点 nap，否则 night）和 auto 的 expected_wake（nap 30 分钟 / night 480 分钟）。
 - 模型也可以 `life_sleep(action="doze")` 主动打盹；打盹中 `life_status` 的阶段是“打盹中”。
 - 打盹被 `wake_up` 时记为 doze 的 short log，不算主睡、不参与规律度。
 
