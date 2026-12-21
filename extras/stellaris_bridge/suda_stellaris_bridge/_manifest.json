@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
   "id": "github.jinzuan.stellaris-bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "Stellaris 桥（只读+可选写） | Suda Stellaris Bridge",
-  "description": "经宿主机 Yidhar stellaris-mcp HTTP 网关查看群星状态与查询；默认只读，allow_write + 网关 --allow-write 后可调用全部 stellaris_* 工具（含暂停/科研/事件/舰队/新局）。",
+  "description": "经宿主机 Yidhar stellaris-mcp HTTP 网关查看群星状态与查询；默认只读，allow_write + 网关 --allow-write 后可调用全部 stellaris_* 工具（含暂停/科研/事件/舰队/新局）。 v0.2.1 新增 stellaris_power：自己开/关群星（stl launch / 自动存档退主菜单关进程）。",
   "author": {
     "name": "Maimai Daily contributors (DSH-generated)",
     "url": "https://github.com/jinzuan/maimai-daily"

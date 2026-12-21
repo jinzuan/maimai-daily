@@ -33,7 +33,8 @@ python host_gateway\stellaris_http_gateway.py --port 18999
 
 ## 4. 工具
 
-- `stellaris_status`：当前画面（main_menu / in_game 等）
+- `stellaris_status`：当前画面（main_menu / in_game 等）；没开时会有 Named Pipe 错误与 start 提示。
+- `stellaris_power(action="start"|"stop")`：**v0.2.1 新增：自己开关群星**。start 走 stl launch 等 main_menu（不常驻）；stop 在局内会先存档 `auto_close_时间`→回主菜单→关闭 stellaris.exe；没开返回 already_stopped。
 - `stellaris_tools(query)`：列出 Yidhar 的 127 个工具名+简介
 - `stellaris_read(tool, arguments, max_chars)`：**永远只读**（`stellaris_get_* / list_* / find_*`）
 - `stellaris_act(tool, arguments, max_chars)`：仅 `allow_write=true` + 网关写模式时可用；按工具名调用写操作。
@@ -54,3 +55,14 @@ python host_gateway\stellaris_http_gateway.py --port 18999
 
 本副包代码 MIT（同主仓库）。Yidhar stellaris-mcp 是 MIT，**非官方**、与 Paradox Interactive 无关联。
 `stable` 的 Yidhar 工具/版本变化可能改变工具名；我们验证的是 0.8.3 / 127 tools。
+
+## 5. 自己开关与游玩（v0.2.1）
+
+群星不需要常驻。麦麦想玩时自己开、走前自己存并关：
+
+1. `stellaris_power(action="start")` → 约30秒到 main_menu；`stellaris_status` 报 Named Pipe 只是没开。
+2. 想读老档：`stellaris_read(tool="stellaris_list_saves")` → `stellaris_act(tool="stellaris_load_game", arguments="{}")`（默认最新；被拒就指定 campaign/file 换一个）。旧版本/DLC存档可能被游戏拒绝。
+3. 想开新局 / 选已有国家：`stellaris_read(tool="stellaris_list_empire_designs")` 查 key → `stellaris_act(tool="stellaris_new_game", arguments="{\"empire\":\"<key>\"}")`；或 `empire:"random"`。
+4. 想自定义国家：`stellaris_act(tool="stellaris_save_empire_design", ...)`（可先 `validate_only:true`）→ new_game 传这个 design key。`stellaris_get_new_game_options` 看星系设置。
+5. **走前存档**：随时 `stellaris_act(tool="stellaris_save_game", arguments="{}")`；或直接 `stellaris_power(action="stop")`（局内自动存档 `auto_close_YYYYmmdd_HHMMSS` → 主菜单 → 关进程）。
+6. 网关新端点：`POST /v1/control {"action":"start"|"stop"}`（Bearer token；需 `--allow-write`）。

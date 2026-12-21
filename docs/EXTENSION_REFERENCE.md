@@ -110,7 +110,7 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
 - 虚拟机工具 `vm_status`、`vm_power(action=start|stop)`、`vm_exec`（由外部私有桥/插件提供，不随包）。
 - Minecraft：`mc_session`/`mc_action`/`mc_achievements`；世界信号 `data_dir/minecraft_session.json`（`active, started_at, deadline_at, budget_minutes, intent`），主包只有 `mc_activity.py` 读取它。
 - DSH：首版生成工具，**不是运行时依赖**，不调用 DSH 接口。
-- Stellaris 可选副包（`extras/stellaris_bridge`）：MaiBot 插件 + 宿主机网关。网关 HTTP：`GET /health`；Bearer：`GET /v1/tools`、`GET /v1/status`、`POST /v1/call {"name","arguments"}`（只读白名单；`--allow-write` + 插件 `allow_write=true` 才有写）。MaiBot 工具 `stellaris_status`/`stellaris_tools`/`stellaris_read`/`stellaris_act`。它依赖 Yidhar stellaris-mcp（MIT，需 `stl launch` 注入 DLL），不是主包依赖。
+- Stellaris 可选副包（`extras/stellaris_bridge`，v0.2.1）：MaiBot 插件 + 宿主机网关。网关 HTTP：`GET /health`；Bearer：`GET /v1/tools`、`GET /v1/status`、`POST /v1/call {"name","arguments"}`、`POST /v1/control {"action":"start"|"stop"}`（自己开关；需 `--allow-write` 且插件 `allow_write=true`）。MaiBot 工具 `stellaris_status`/`stellaris_power`/`stellaris_tools`/`stellaris_read`/`stellaris_act`。`stellaris_power` 用 stl launch 开到 main_menu；stop 在局内先自动存档→退主菜单→关进程。可读老档、按 design key 选已有国家、用 stellaris_save_empire_design 自定义国家、new_game 或 save_game。它依赖 Yidhar stellaris-mcp（MIT）、非官方；详见 `extras/stellaris_bridge/README.md`。
 
 ## 10. 扩展验收清单
 

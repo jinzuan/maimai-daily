@@ -34,3 +34,11 @@
 
 - 午休周期60→40分钟（浅10/深15/浅10/REM5）；自动午休45→30；life_sleep(start) 无 minutes 时白天30/夜480。
 - 396 tests OK；live reload 12:36:24 loaded=29、manifest900.36.1。
+
+
+## 同日追加：Stellaris 自助开关（副包 0.2.1）
+
+- 12:05 她调 stellaris_status 失败：stellaris.exe 不在运行（Named Pipe 不存在），不是 DLL 损坏；手工 stl launch 可拉起。
+- 网关新增 POST /v1/control（token+allow_write）start/stop；stop 局内先 auto_close 存档→回主菜单→关闭进程。插件新增 stellaris_power(action=start|stop)；副包版本0.2.1。
+- bridge tests 17 OK；真实 start30s main_menu、new_game tiny/random→in_game、stop自动存、start→load_game最新→in_game、stop存档并关进程全通。
+- 更新 WORLD_GUIDE/extras README：可选已有国家设计 / 自定义国家 / 读老档 / 走前 save或stop自动存。未新增泄漏；旧档被拒属版本/DLC不兼容。
