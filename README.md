@@ -69,6 +69,8 @@
 
 ## 安装与配置
 
+> 外部软件（VM、Blender、Godot、MCP 等）需要自备；先看 [docs/OPTIONAL_COMPONENTS.md](docs/OPTIONAL_COMPONENTS.md) 的“先问用户、确认后再装”规则。
+
 要求：MaiBot（主机 `1.4.x`；插件 SDK `2.0.x` 起）。兼容范围见根目录 `_manifest.json`。
 本快照**没有在其它 MaiBot 版本/平台上做过完整验证**。
 
@@ -106,6 +108,8 @@
 工具返回是给模型的**上下文**，不是保证用户看到的就是真相——模型可能在工具失败时误述，请以状态/错误为准。
 
 ## 非开源外部接口（本包不包含）
+
+> 可选外部软件（VM/Blender/Godot/MCP等）需要自备：见 [docs/OPTIONAL_COMPONENTS.md](docs/OPTIONAL_COMPONENTS.md) 的**先询问用户、确认后再从官方渠道拉取**规则与安装配置清单。
 
 有几个能力是**私有部署的接口**，这里只留下约定/文档，不随包附带、也不要求你装：
 
