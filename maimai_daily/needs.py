@@ -11,6 +11,7 @@ from .core import (SATIETY_MAX, _clamp_excretion, _clamp_hydration,
 from .hormones import ensure_hormones, hormone_drift, hormone_mood_bonus
 from .fitness import fitness_decay
 from .cognition import cognitive_drift, cognitive_status
+from .mood_reasons import record_mood_delta
 from .nutrition import (deficiency_crossing_notes, drift_nutrition_reserves,
                         ensure_nutrition_reserves, nutrition_effects)
 
@@ -154,7 +155,7 @@ def _mood_target(state: Any) -> float:
     return target
 
 
-def _excretion_phase(state: Any, dt: float, asleep: bool, rng: Any) -> list[str]:
+def _excretion_phase(state: Any, dt: float, asleep: bool, rng: Any, now: float = 0.0) -> list[str]:
     roller = rng if rng is not None else random
     accidents: list[str] = []
     if asleep and not getattr(state, "urge_wake", False):
@@ -168,8 +169,10 @@ def _excretion_phase(state: Any, dt: float, asleep: bool, rng: Any) -> list[str]
                 setattr(state, field, 0.0)
                 accidents.append(label)
     if accidents:
+        mood_before = float(state.mood)
         state.mood = _clamp(float(state.mood) - 0.12)
         state.stress = _clamp(float(state.stress) + 0.08)
+        record_mood_delta(state, now, mood_before, "accident", "没憋住，弄脏了")
     return accidents
 
 
@@ -239,8 +242,10 @@ def apply_time_drift(state: Any, now: float,
     fitness_decay(state, now, dt)
     scene_applied = _scene_effect_drift(state, dt, scene_effects)
     target = _clamp(_mood_target(state) + hormone_mood_bonus(state))
+    mood_before = float(state.mood)
     state.mood = _clamp(state.mood + (target - state.mood) * min(1.0, dt) * 0.35)
-    accidents = _excretion_phase(state, dt, asleep, rng)
+    record_mood_delta(state, now, mood_before, "needs_drift", f"需求漂移→目标{target:.2f}")
+    accidents = _excretion_phase(state, dt, asleep, rng, now)
     state.last_needs_update = now
     notes = _build_notes(state, old, accidents)
     notes += deficiency_crossing_notes(old_reserves, state.nutrition_reserves)

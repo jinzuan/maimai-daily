@@ -5,14 +5,19 @@ from typing import Any
 
 VISIBLE_STATUS_KEYS = (
     "date", "phase", "sleep_stage", "sleep_kind", "sleepiness", "sleepiness_state",
-    "last_dream", "energy", "mood", "social_battery", "satiety",
+    "last_dream", "energy", "mood", "social_battery", "share_urge", "last_share_event",
+    "last_share_qzone_at", "share_qzone_day", "share_qzone_count",
+    "group_share_day", "group_share_count", "last_group_share_at",
+    "last_group_share_message_id", "outreach_day", "outreach_counts",
+    "last_outreach_at", "mood_reasons", "satiety",
     "satiety_percent", "satiety_state", "activity_blocked", "satiety_max", "satiety_buff",
     "bladder", "bladder_percent", "bowel", "bowel_percent", "bladder_state", "bowel_state",
     "bowel_irritation", "excretion_max", "excretion_buff", "hydration", "hydration_percent",
     "hydration_state", "hydration_buff", "dehydration", "dehydration_percent",
-    "dehydration_state", "diarrhea_count", "money", "health", "stress", "weight", "height_cm",
-    "activity", "plans", "open_commitments", "pending_next_thought", "schedule_today",
-    "schedule_count", "sleep_log_count", "sleep_regularity", "last_sleep", "cognition",
+    "dehydration_state", "diarrhea_count", "money", "allowance_note", "health", "stress",
+    "weight", "height_cm",
+    "activity", "plans", "open_commitments", "due_followups", "pending_next_thought", "schedule_today",
+    "schedule_count", "sleep_log_count", "sleep_regularity", "sleep_debt_hours", "last_sleep", "cognition",
     "nutrition_feelings",
 )
 HIDDEN_DETAIL_KEYS = (

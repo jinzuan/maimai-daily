@@ -15,11 +15,14 @@ from .fitness import fitness_summary
 from .nutrition import nutrition_report
 from .vitals import digestion_summary, vitals_summary
 from .cognition import cognitive_status
-from .schedule import due_hints, schedule_for_date, sleep_regularity
+from .schedule import due_hints, schedule_for_date, sleep_regularity, sleep_debt_hours
 from .guardian import is_dead, settle_if_fatal
 from .injury import heal_injuries, injury_summary
 from .metric_history import HISTORY_NAME, append_sample
-from .sleep_system import choose_wake_style, sleepiness_label, sleepiness_percent
+from .data_guard import backup_data_files, load_state_with_recovery
+from .sync_lock import STATE_LOCK
+from .sleep_system import (choose_wake_style, sleepiness_label, sleepiness_percent,
+                           sleepiness_score, sleepiness_state_for_score, cold_wake_chance)
 
 
 class DailyService:
@@ -46,20 +49,26 @@ class DailyService:
                 pass
         state_path = d / "life_state.json"
         memory_path = d / "memory.json"
-        engine = LifeEngine.load(state_path) if state_path.exists() else LifeEngine(LifeState(date=today))
+        engine, recovery = load_state_with_recovery(d, today, clock())
         memory = MemoryLedger.load(memory_path) if memory_path.exists() else MemoryLedger(now_date=today)
         memory.today = today
         service = cls(d, engine, memory, clock)
+        service.recovery = recovery
         if not (d / HISTORY_NAME).exists():
             try:
                 append_sample(d / HISTORY_NAME, engine.state, clock())
             except (OSError, ValueError, TypeError):
                 pass
+        try:
+            backup_data_files(d, now=clock())
+        except OSError:
+            pass
         return service
 
     def save(self) -> None:
-        self.engine.save(self.dir / "life_state.json")
-        self.memory.save(self.dir / "memory.json")
+        with STATE_LOCK:
+            self.engine.save(self.dir / "life_state.json")
+            self.memory.save(self.dir / "memory.json")
 
     def public_summary(self, day: str | None = None) -> str:
         entry = self.memory.data["public_days"].get(day or self.memory.today) or {}
@@ -169,8 +178,10 @@ class DailyService:
             st.hydration = round(max(0.0, min(1.2, st.hydration - min(0.15, salt * 0.00002))), 3)
         self.save()
 
-    def start_sleep(self, expected_wake_at: float, stage: str = "light_sleep") -> None:
-        self.engine.start_sleep(self.clock(), expected_wake_at, stage)
+    def start_sleep(self, expected_wake_at: float, stage: str = "light_sleep",
+                    onset_minutes: float = 0.0) -> None:
+        self.engine.start_sleep(self.clock(), expected_wake_at, stage,
+                                onset_minutes=onset_minutes)
         self.save()
 
     def start_doze(self) -> bool:
@@ -182,6 +193,17 @@ class DailyService:
     def sleep_progress(self) -> dict[str, Any]:
         """由 watcher 每 30s 调用：推进睡眠周期 / 打盹 / 偶发梦。"""
         r = self.engine.sleep_progress(self.clock(), rng=random)
+        auto = self.engine.maybe_auto_wake(self.clock())
+        if auto:
+            r = {**r, **auto}
+            self.engine.state.pending_next_thought = True
+        if r:
+            self.save()
+        return r
+
+    def settle_activity_progress(self) -> dict[str, float]:
+        """进行中活动按已过时间逐步结算；返回本次入账的增量。"""
+        r = self.engine.settle_activity_progress(self.clock())
         if r:
             self.save()
         return r
@@ -218,21 +240,38 @@ class DailyService:
                 self.engine.add_note(self.clock(), "半夜被尿意或便意憋醒了", "urge_wake")
                 changed["urge_woke"] = True
         if changed is not None:
-            self._apply_room_environment(float(changed.get("dt_hours") or 0.0))
+            env = self._apply_room_environment(float(changed.get("dt_hours") or 0.0))
+            self._maybe_cold_wake(changed)
+            self._charge_facility_fee(float(changed.get("dt_hours") or 0.0))
             heal_injuries(self.engine.state, self.clock())
             settle_if_fatal(self, self.clock())
             self.save()
             try:
-                append_sample(self.dir / HISTORY_NAME, self.engine.state, self.clock())
+                append_sample(self.dir / HISTORY_NAME, self.engine.state, self.clock(), env=env)
             except (OSError, ValueError, TypeError):
                 pass
         return changed
 
-    def _apply_room_environment(self, dt_hours: float) -> None:
+    def _maybe_cold_wake(self, changed: dict[str, Any]) -> None:
+        """睡着时核心体温低到一定程度 → 按概率被冻醒；是否继续睡由她决定。"""
+        st = self.engine.state
+        stage = str(getattr(getattr(st, "sleep", None), "stage", "awake"))
+        if stage not in ("light_sleep", "deep_sleep", "rem_sleep"):
+            return
+        core = float((getattr(st, "env_adaptation", None) or {}).get("core_temp_c") or 0.0)
+        chance = cold_wake_chance(core, stage)
+        if chance <= 0.0 or random.random() >= chance:
+            return
+        woke = self.engine.wake_up(self.clock(), wake_style="startled")
+        if woke.get("woke"):
+            self.engine.add_note(self.clock(), "冷得发抖，夜里被冻醒了", "cold_wake")
+            changed["cold_woke"] = True
+
+    def _apply_room_environment(self, dt_hours: float) -> dict[str, Any] | None:
         """当前场景有 environment 时，把温湿度/空气接到 needs/cognition/sleep。"""
         path = self.dir / "world_state.json"
         if dt_hours <= 0 or not path.exists():
-            return
+            return None
         try:
             from .world import WorldStore
             from .world_environment import apply_environment_effects
@@ -241,7 +280,51 @@ class DailyService:
             env = ((store.data.get("scenes") or {}).get(sid) or {}).get("environment")
             if isinstance(env, dict):
                 asleep = str(getattr(self.engine.state.sleep, "stage", "awake")) != "awake"
-                apply_environment_effects(self.engine.state, env, dt_hours, asleep=asleep)
+                avatar = store.avatar_status()
+                apply_environment_effects(
+                    self.engine.state, env, dt_hours, asleep=asleep,
+                    core_temp_c=avatar.get("body_temp_c"))
+                return env
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def _charge_facility_fee(self, dt_hours: float) -> None:
+        """按当前场景通电设施的粗估功率扣电费（0.6元/kWh，非电表）。"""
+        if dt_hours <= 0:
+            return
+        path = self.dir / "world_state.json"
+        if not path.exists():
+            return
+        try:
+            from .world import WorldStore
+            from .world_facilities import facility_burden, tick_facility_consumables
+            from .timeutil import local_dt
+            now = self.clock()
+            store = WorldStore(path, now)
+            sid = (store.data.get("current_location") or {}).get("location_id") or ""
+            scene = (store.data.get("scenes") or {}).get(sid) or {}
+            burden = facility_burden(scene, local_dt(now).month)
+            hours = min(12.0, float(dt_hours))
+            cost = round(float(burden.get("yuan_per_hour") or 0.0) * hours, 2)
+            if not getattr(self, "facility_fee_enabled", True):
+                cost = 0.0
+            consum = tick_facility_consumables(scene, hours, now)
+            used_l = float(consum.get("water_l") or 0.0)
+            if used_l > 0:
+                store.data["facility_water_used_l"] = round(
+                    float(store.data.get("facility_water_used_l") or 0.0) + used_l, 2)
+            for text in consum.get("events") or []:
+                store.add_ledger("facility_consumable", "facility", 1, 0.0, now, text)
+            if cost <= 0:
+                if used_l > 0 or consum.get("events"):
+                    store.save()
+                return
+            self.engine.state.money = round(
+                max(0.0, float(self.engine.state.money) - cost), 2)
+            store.add_ledger("facility_fee", "electricity", 1, cost, now,
+                             f"设施电费粗估 {burden.get('total_w')}W×{hours:.2f}h")
+            store.save()
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -289,24 +372,49 @@ class DailyService:
 
     def search_memory(self, query: str, limit: int = 3) -> list[dict[str, Any]]:
         """检索并持久化 access_count（被想起的次数要真的记下）。"""
-        hits = self.memory.search(query, limit)
+        clarity = cognitive_status(self.engine.state).get("recall_clarity", 1.0)
+        hits = self.memory.search(query, limit, clarity=clarity)
         if hits:
             self.save()
         return hits
 
     def status(self) -> dict[str, Any]:
         st = self.engine.state
+        act = st.activity
+        now = self.clock()
         nutrition = st.nutrition_today if st.nutrition_date == st.date else {}
         nutrient_info = nutrition_report(nutrition, getattr(st, "nutrition_reserves", None))
         injury = injury_summary(st, self.clock())
+        sleep_score = sleepiness_score(st, now)
+        allowance_note = next((str(e.get("text") or "") for e in reversed(st.events)
+                               if e.get("kind") == "allowance"), "")
         return {
             "date": st.date, "phase": st.phase, "sleep_stage": st.sleep.stage,
+            "longterm_health": {"day": st.longterm_day,
+                                "age_years": st.longterm_age_years,
+                                "chronic_risk": dict(st.chronic_risk)},
             "sleep_kind": st.sleep.kind if st.sleep.stage != "awake" else "",
             "sleep_cycle": st.sleep.cycle,
-            "sleepiness": sleepiness_percent(st.energy),
-            "sleepiness_state": sleepiness_label(st.energy),
+            "sleep_settlement": {
+                "credited_seconds": round(float(st.sleep.recovery_credited_seconds or 0), 1),
+                "cap_seconds": 9 * 3600, "last_recovery_at": st.sleep.last_recovery_at},
+            "sleepiness": sleep_score,
+            "sleepiness_state": sleepiness_state_for_score(sleep_score),
             "last_dream": st.last_dream,
             "energy": st.energy, "mood": st.mood, "social_battery": st.social_battery,
+            "share_urge": st.share_urge, "last_share_event": st.last_share_event,
+            "last_share_qzone_at": st.last_share_qzone_at,
+            "share_qzone_day": st.share_qzone_day, "share_qzone_count": st.share_qzone_count,
+            "group_share_day": st.group_share_day, "group_share_count": st.group_share_count,
+            "last_group_share_at": st.last_group_share_at,
+            "last_group_share_message_id": st.last_group_share_message_id,
+            "outreach_day": st.outreach_day, "outreach_counts": dict(st.outreach_counts),
+            "last_outreach_at": st.last_outreach_at,
+            "last_outreach_nudge_at": st.last_outreach_nudge_at,
+            "outreach_nudge_day": st.outreach_nudge_day,
+            "outreach_nudge_count": st.outreach_nudge_count,
+            "outreach_log": list(st.outreach_log[-30:]),
+            "mood_reasons": list(st.mood_reasons[-10:]),
             "satiety": st.satiety, "satiety_percent": round(st.satiety * 100),
             "satiety_state": satiety_band(st.satiety),
             "activity_blocked": bool(satiety_buff(st.satiety).get("activity_blocked")),
@@ -335,16 +443,24 @@ class DailyService:
             "satiety_decay_hours": st.satiety_decay_hours,
             "vitals": vitals_summary(st, self.clock()), "cognition": cognitive_status(st),
             "digestion": digestion_summary(st),
-            "money": st.money, "health": st.health,
+            "money": st.money, "allowance_note": allowance_note, "health": st.health,
             "stress": st.stress, "weight": st.weight, "height_cm": st.height_cm,
-            "activity": st.activity.text if st.activity else None,
+            "activity": act.text if act else None,
+            "activity_settlement": ({
+                "kind": act.kind, "expected_minutes": act.expected_minutes,
+                "elapsed_minutes": round(max(0.0, now - float(
+                    act.started_at if act.started_at is not None else now)) / 60, 1),
+                "settled_ratio": round(float(act.settled_ratio or 0), 3)} if act else None),
             "plans": [p.text for p in st.plans if not p.done],
             "open_commitments": sum(1 for c in st.commitments if c.status == "accepted"),
+            "due_followups": sum(1 for c in st.commitments if c.status == "accepted"
+                                 and c.follow_up_at is not None and c.follow_up_at <= self.clock()),
             "pending_next_thought": st.pending_next_thought,
             "schedule_today": schedule_for_date(st.schedule, st.date),
             "schedule_count": len(st.schedule),
             "sleep_log_count": len(st.sleep_log),
             "sleep_regularity": sleep_regularity(st.sleep_log),
+            "sleep_debt_hours": sleep_debt_hours(st.sleep_log, now),
             "last_sleep": st.sleep_log[-1] if st.sleep_log else None,
             "pain": injury["pain"], "pain_band": injury["pain_band"],
             "injuries": injury["injuries"],

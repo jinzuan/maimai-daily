@@ -4,7 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-_CANTEEN_KINDS = ("dining", "canteen", "restaurant", "cafeteria", "food")
+_CANTEEN_KINDS = ("dining", "canteen", "restaurant", "cafeteria", "food",
+                  "food_street")
 _CST = timezone(timedelta(hours=8))
 
 

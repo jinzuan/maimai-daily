@@ -2,12 +2,28 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from maibot_sdk import Tool
 from maimai_daily.providers import plain_payload as _plain
 
 logger = logging.getLogger(__name__)
+
+
+def provider_share_event(provider: str, state: dict[str, Any], now: float) -> dict[str, Any] | None:
+    """把 provider poll 的 share_intent 落成'值得分享'候选；不自动发。"""
+    intent = _plain(state.get("share_intent"))
+    if not isinstance(intent, dict) or not intent:
+        return None
+    result = _plain(state.get("result"))
+    result = result if isinstance(result, dict) else {}
+    text = str(intent.get("note") or result.get("summary") or result.get("title") or "").strip()
+    if not text:
+        return None
+    return {"ts": float(now), "text": text[:200], "kind": "provider",
+            "provider": str(intent.get("provider") or provider)[:80],
+            "ref": str(intent.get("ref") or result.get("shareable_ref") or "")[:200]}
 
 
 class ProviderToolsMixin:
@@ -59,8 +75,15 @@ class ProviderToolsMixin:
                 return {"success": True, "description": "ok",
                         "content": f"已提交给 {provider}，任务 {jid}。", "job_id": jid}
             if action == "poll":
+                state = await registry.poll(provider, job_id)
+                event = provider_share_event(provider, state, time.time())
+                if event is not None:
+                    svc = getattr(self, "_service", None)
+                    if svc is not None:
+                        svc.engine.state.last_share_event = event
+                        svc.save()
                 return {"success": True, "description": "ok", "content": "已取回任务状态。",
-                        "state": _plain(await registry.poll(provider, job_id))}
+                        "state": _plain(state), "share_event_recorded": event is not None}
             if action == "cancel":
                 ok = await registry.cancel(provider, job_id)
                 return {"success": bool(ok), "description": "ok" if ok else "cancel_failed",

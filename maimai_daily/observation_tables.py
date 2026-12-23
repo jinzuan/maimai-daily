@@ -5,6 +5,7 @@ from typing import Any
 
 from maimai_daily.world_pricing import dynamic_enabled, quote_price
 from maimai_daily.timeutil import resolve_tz
+from maimai_daily.world_condition import durability_text, dirty_public
 
 
 def _weather_table(store: Any, world: dict[str, Any], now: float) -> dict[str, Any]:
@@ -57,6 +58,40 @@ def _objects_table(store: Any) -> dict[str, Any]:
         groups.append({"scene_id": sid, "scene": scene.get("name") or sid,
                        "path": store.location_path(sid), "objects": rows})
     return {"count": count, "scenes": groups}
+
+
+def _condition_table(store: Any) -> dict[str, Any]:
+    """只读耐久/脏污摘要（不调用会advance_dirty的dirty_ware_summary）。"""
+    low = []
+    total = 0
+    for sid, scene in (store.data.get("scenes") or {}).items():
+        for oid, obj in (scene.get("objects") or {}).items():
+            try:
+                dur = float((obj.get("attrs") or {}).get("durability", 1.0))
+            except (TypeError, ValueError):
+                dur = 1.0
+            dur = max(0.0, min(1.0, dur))
+            total += 1
+            if dur < 0.65:
+                low.append({"scene": scene.get("name") or sid, "id": oid,
+                            "name": obj.get("name") or oid,
+                            "durability": round(dur, 3),
+                            "text": durability_text(dur)})
+    dirty = []
+    for rec in (store.data.get("dirty_ware") or {}).values():
+        try:
+            level = float(rec.get("dirt_level", 0.0))
+        except (TypeError, ValueError):
+            continue
+        if level > 0.06:
+            view = dirty_public(rec)
+            view["dirt_level"] = round(level, 3)
+            dirty.append(view)
+    dirty.sort(key=lambda r: (0 if r.get("moldy") else 1, str(r.get("id") or "")))
+    low.sort(key=lambda r: r["durability"])
+    return {"object_count": total, "low_durability_count": len(low),
+            "low_durability": low[:20], "dirty_ware_count": len(dirty),
+            "dirty_ware": dirty[:20]}
 
 
 def _shops_table(store: Any, now: float) -> dict[str, Any]:
@@ -148,6 +183,7 @@ def build_observation_tables(store: Any, world: dict[str, Any], now: float,
             "weather": _weather_table(store, world, now),
             "recipes": _recipes_table(store),
             "objects": _objects_table(store),
+            "condition": _condition_table(store),
             "shops": _shops_table(store, now),
             "pricing": {"enabled": dynamic_enabled(store), "history_count": len(history),
                         "history": history[-20:]},

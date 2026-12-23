@@ -407,6 +407,29 @@ class WorldFoodMixin:
             raise ValueError("too_many_foods")
         return [self.food_view(self._new_food(def_id, now), now) for _ in range(qty)]
 
+    def shop_food_checkout(self, entry, item_id, qty, total, svc, now):
+        """world_shop 的食品结账：生成有限 foods、减货架 stock、扣钱、写同一 ledger。"""
+        food_id = str(entry.get("food_id") or "").strip()
+        if not food_id:
+            return None
+        if int(entry.get("stock") or 0) < qty:
+            raise ValueError("insufficient_stock")
+        if food_id not in (self.data.get("food_defs") or {}):
+            raise KeyError(food_id)
+        if len(self.data.setdefault("foods", {})) + qty > MAX_FOOD_ITEMS:
+            raise ValueError("too_many_foods")
+        foods = self.food_buy(food_id, qty, now)
+        self.shop_take(item_id, qty)
+        svc.engine.state.money = round(float(svc.engine.state.money) - total, 2)
+        svc.save()
+        self.add_ledger("food_bought", food_id, qty, total, now,
+                        str(entry.get("name") or food_id))
+        self.save()
+        return {"success": True, "description": "ok",
+                "content": f"买了{entry['name']}×{qty}，共 {total}，余额 "
+                           f"{svc.engine.state.money}；已放进食物库存。",
+                "foods": foods}
+
     def food_view(self, record: dict[str, Any], now: float) -> dict[str, Any]:
         definition = self.data.get("food_defs", {}).get(record.get("def_id"), {})
         expired = now > float(record.get("expires_at", 0))

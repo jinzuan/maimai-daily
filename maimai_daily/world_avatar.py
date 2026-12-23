@@ -404,18 +404,22 @@ class WorldAvatarMixin:
                     attrs["wetness"] = round(max(0.0, float(attrs["wetness"]) - dry_rate * hours), 3)
             bt = rules["body_temp"]
             temp_c = float(av.get("body_temp_c", float(bt["normal"])))
-            if exposure == "indoor":
-                temp_c += (float(bt["normal"]) - temp_c) * min(1.0,
-                                                              float(bt["indoor_recovery"]) * hours)
-            elif factor:
-                warmth = sum(float(w.get("attrs", {}).get("warmth", 0.3)) for w in av["worn"])
-                insulation = min(1.0, warmth)
-                if ambient < float(bt["cold_below"]):
-                    temp_c -= ((float(bt["cold_below"]) - ambient) * float(bt["cold_rate"])
-                               * factor * hours * (1 - float(bt["warmth_role"]) * insulation))
-                elif ambient > float(bt["hot_above"]):
-                    temp_c += ((ambient - float(bt["hot_above"])) * float(bt["hot_rate"])
-                               * factor * hours * (1 - float(bt["warmth_role"]) * insulation))
+            scene = self.data["scenes"].get(lid) or {}
+            env = scene.get("environment") or {}
+            from maimai_daily.thermoregulation import (
+                clothing_clo, estimate_air_speed, step_core_temperature,
+            )
+            air_speed = env.get("air_speed_mps")
+            if air_speed is None:
+                air_speed = estimate_air_speed(
+                    exposure=exposure, env=env,
+                    wind_kmh=float(weather.get("wind_kmh") or 0.0),
+                    wind_channel_factor=float(scene.get("wind_channel_factor") or 1.0))
+            thermal = step_core_temperature(
+                temp_c, ambient_c=ambient, humidity=float(humidity or 50.0),
+                air_speed_mps=float(air_speed),
+                clothing_clo=clothing_clo(av.get("worn") or []), hours=hours)
+            temp_c = thermal["core_temp_c"]
             temp_c += effect_temp
             av["body_temp_c"] = round(max(float(bt["min"]), min(float(bt["max"]), temp_c)), 2)
             av["hygiene"] = round(max(0.0, float(av.get("hygiene", 0.8))

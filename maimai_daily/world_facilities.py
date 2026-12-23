@@ -146,6 +146,74 @@ def apply_facility_effects(scene: dict[str, Any], env: dict[str, Any], dt_h: flo
                                               * math.exp(-rate * dt_h), 0.0, 500.0), 2)
 
 
+def facility_burden(scene: dict[str, Any], month: int | None = None) -> dict[str, Any]:
+    """通电设施粗估功率/电费/噪音（设计估算，不是电表；不改状态）。"""
+    heat_w = {"floor": 800.0, "radiator": 600.0, "electric": 900.0, "heater": 900.0}
+    ac_w = {"cool": 700.0, "dehumidify": 300.0, "fan": 50.0}
+    devices = []
+    for oid, obj in (scene.get("objects") or {}).items():
+        attrs = obj.get("attrs") or {}
+        if not attrs.get("power"):
+            continue
+        ht = _heating_type(obj)
+        if ht and (month is None or _heating_season_active(attrs, month)):
+            watt = float(attrs.get("power_w") or heat_w.get(ht, 800.0))
+            dev = {"id": oid, "name": obj.get("name") or oid, "kind": "heating",
+                   "power_w": round(watt, 1), "noise_db": float(attrs.get("noise_db") or 20.0)}
+        elif _is_ac(obj) and not attrs.get("serves_scenes"):
+            mode = str(attrs.get("mode") or "cool")
+            watt = float(attrs.get("power_w") or ac_w.get(mode, 700.0))
+            dev = {"id": oid, "name": obj.get("name") or oid, "kind": "ac",
+                   "power_w": round(watt, 1), "noise_db": float(attrs.get("noise_db") or 42.0)}
+        elif _is_purifier(obj):
+            watt = float(attrs.get("power_w") or 40.0)
+            dev = {"id": oid, "name": obj.get("name") or oid, "kind": "purifier",
+                   "power_w": round(watt, 1), "noise_db": float(attrs.get("noise_db") or 34.0)}
+        else:
+            continue
+        devices.append(dev)
+    total_w = round(sum(d["power_w"] for d in devices), 1)
+    return {"devices": devices, "count": len(devices), "total_w": total_w,
+            "yuan_per_hour": round(total_w / 1000.0 * 0.6, 4),
+            "noise_db": max([d["noise_db"] for d in devices] or [0.0]),
+            "note": "粗估（0.6元/kWh），不是电表"}
+
+
+def tick_facility_consumables(scene: dict[str, Any], dt_h: float, now: float | None = None) -> dict[str, Any]:
+    """递减可选耗材/累计用水/执行 auto_off_at；只处理有attrs的设施，不改环境。"""
+    hours = max(0.0, min(12.0, float(dt_h)))
+    events: list[str] = []
+    water_l = 0.0
+    for oid, obj in (scene.get("objects") or {}).items():
+        attrs = obj.get("attrs") or {}
+        if not attrs.get("power"):
+            continue
+        name = obj.get("name") or oid
+        auto_off = attrs.get("auto_off_at")
+        if now is not None and auto_off is not None:
+            try:
+                if float(now) >= float(auto_off):
+                    attrs["power"] = False
+                    events.append(f"{name}到定时自动关闭")
+                    continue
+            except (TypeError, ValueError):
+                pass
+        if attrs.get("purifier") and "filter_hours_left" in attrs:
+            try:
+                left = max(0.0, float(attrs.get("filter_hours_left", 0) or 0) - hours)
+            except (TypeError, ValueError):
+                left = 0.0
+            attrs["filter_hours_left"] = round(left, 3)
+            if left <= 0:
+                attrs["power"] = False
+                events.append(f"{name}滤芯耗尽，自动停机")
+        try:
+            water_l += max(0.0, float(attrs.get("water_l_per_hour", 0) or 0)) * hours
+        except (TypeError, ValueError):
+            pass
+    return {"events": events, "water_l": round(water_l, 3)}
+
+
 def _state_of(obj: dict[str, Any]) -> dict[str, Any]:
     attrs = obj.get("attrs") or {}
     if _is_window(obj):

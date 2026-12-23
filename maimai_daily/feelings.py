@@ -131,20 +131,34 @@ def _add_environment_feelings(extras: dict[str, Any], add: Any) -> None:
         co2 = float(indoor.get("co2_ppm") or 0)
         pm = float(indoor.get("pm25_ug_m3") or 0)
         hum = float(indoor.get("humidity") or 50)
+        odor = float(env.get("odor") or 0.0)
+        raw_fresh = env.get("freshness")
+        fresh = float(raw_fresh) if raw_fresh is not None else None
     except (TypeError, ValueError):
         return
     if co2 >= 1500:
         add(58, "stuffy", "屋里有点闷，头也发沉，想开窗透口气", "low")
-    elif co2 >= 1000:
+    elif co2 >= 900:
         add(35, "stuffy_light", "屋里空气有点闷，想通通风", "neutral")
     if pm >= 75:
         add(55, "hazy", "空气灰蒙蒙的，鼻子不太舒服", "low")
-    elif pm >= 35:
+    elif pm >= 40:
         add(30, "hazy_light", "空气有点浑浊，嗓子不太清爽", "neutral")
     if hum < 30:
         add(34, "dry_air", "空气干干的，喉咙有点发紧", "low")
     elif hum > 75:
         add(30, "damp_air", "空气潮乎乎的，身上有点黏", "low")
+    if odor >= 0.55:
+        note = str(env.get("odor_note") or "冲鼻的异味")
+        add(56, "odor", f"空气里有股{note}，有点冲", "low")
+    elif odor >= 0.25:
+        note = str(env.get("odor_note") or "异味")
+        add(36, "odor_light", f"空气里似乎有点{note}", "neutral")
+    if fresh is not None:
+        if fresh < 0.45:
+            add(32, "air_stale", "空气不太清新，有点闷沉", "neutral")
+        elif fresh >= 0.8 and odor < 0.25:
+            add(16, "air_fresh", "空气挺清新的，呼吸很顺", "good")
 
 
 def _add_pain(pain: float, add: Any, extras: dict[str, Any] | None = None) -> None:
@@ -156,6 +170,40 @@ def _add_pain(pain: float, add: Any, extras: dict[str, Any] | None = None) -> No
         add(70, "sore", "身上某处隐隐作痛，动起来有点别扭", "low")
     if extras:
         _add_environment_feelings(extras, add)
+
+
+def _add_ambient_feelings(ambient: float | None, add: Any) -> None:
+    if ambient is None:
+        return
+    if ambient <= 5:
+        add(76, "frozen_air", "空气冻得人发僵，手指发麻，忍不住发抖", "low")
+    elif ambient <= 10:
+        add(64, "very_cold_air", "冷得直打颤，指尖发僵，不太想动", "low")
+    elif ambient <= 12:
+        add(46, "cold_air", "空气凉飕飕的，指尖有点冷", "neutral")
+    elif ambient <= 20:
+        add(26, "cool_air", "屋里微微有点凉，手脚还暖和", "neutral")
+    elif ambient >= 30:
+        add(42, "hot_air", "空气热烘烘的，身上开始出汗", "neutral")
+
+
+def _add_body_temp_feelings(body_temp: float | None, add: Any) -> None:
+    if body_temp is None:
+        return
+    if body_temp < 32:
+        add(100, "hypothermia_severe", "冷到发抖都停了，脑子发木，说话也不利索", "low")
+    elif body_temp < 35:
+        add(92, "hypothermia", "冷得直打颤，手指发僵，说话有点含糊", "low")
+    elif body_temp < 36:
+        add(72, "cold_body", "冷得有点打颤，手脚冰凉，想赶紧裹紧暖和起来", "low")
+    elif body_temp < 36.2:
+        add(55, "cold_body", "身上有点发凉，想把自己裹紧一点", "low")
+    elif body_temp >= 40:
+        add(100, "hyperthermia_severe", "浑身烫得发晕，心慌没力气，得赶紧降温", "low")
+    elif body_temp >= 38:
+        add(88, "hyperthermia", "身上烫得厉害，头晕心慌，不太想动", "low")
+    elif body_temp > 37.3:
+        add(66, "warm_body", "身上有点发烫，人也有点蔫", "low")
 
 
 def describe_feelings(source: Any, extras: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -264,14 +312,8 @@ def describe_feelings(source: Any, extras: dict[str, Any] | None = None) -> dict
         ambient = float(ambient) if ambient is not None else None
     except (TypeError, ValueError):
         ambient = None
-    if body_temp is not None and body_temp < 36.2:
-        add(55, "cold_body", "身上有点发凉，想把自己裹紧一点", "low")
-    elif body_temp is not None and body_temp > 37.3:
-        add(66, "warm_body", "身上有点发烫，人也有点蔫", "low")
-    if ambient is not None and ambient <= 12:
-        add(46, "cold_air", "空气凉飕飕的，指尖有点冷", "neutral")
-    elif ambient is not None and ambient >= 30:
-        add(42, "hot_air", "空气热烘烘的，身上开始出汗", "neutral")
+    _add_body_temp_feelings(body_temp, add)
+    _add_ambient_feelings(ambient, add)
 
     items.sort(key=lambda row: (-row[0], row[1]))
     top = [row[2] for row in items[:4]]

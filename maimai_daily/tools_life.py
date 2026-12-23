@@ -1,6 +1,7 @@
 """生活线基础工具 mixin（从 plugin.py 抽出，SDK 通过 @Tool 动态注册）。"""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import json
 import logging
@@ -10,14 +11,17 @@ from typing import Any
 from maibot_sdk import Tool
 
 from maimai_daily.host_adapter import list_host_models, resolve_display_name
-from maimai_daily.schedule import parse_clock, parse_weekday, schedule_conflicts, schedule_for_date
+from maimai_daily.schedule import (parse_clock, parse_weekday, schedule_conflicts,
+                                   schedule_for_date, outreach_eligible)
 from maimai_daily.lifeprivacy import visible_life_status
 from maimai_daily.world import WorldStore
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.income_sources import claim_income, list_income_sources
-from maimai_daily.timeutil import owner_tz
+from maimai_daily.timeutil import owner_tz, local_dt
 from maimai_daily.sleep_system import default_sleep_minutes
 from maimai_daily.injury import add_injury, injury_summary, treat_injury
+
+from maimai_daily.tools_autonomy import ShareAutonomyToolsMixin, _group_send_result
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +34,19 @@ def _append_state_sense_bits(bits: list[str], status: dict[str, Any]) -> None:
     nutrient_feelings = status.get("nutrition_feelings") or []
     if nutrient_feelings:
         bits.append("营养感觉：" + "；".join(str(x) for x in nutrient_feelings[:4]))
+    reasons = status.get("mood_reasons") or []
+    if isinstance(reasons, list) and reasons:
+        last = reasons[-1]
+        if isinstance(last, dict):
+            d = float(last.get("delta") or 0.0)
+            bits.append(f"最近心情变化：{str(last.get('reason') or '')[:100]}"
+                        f"（{'+' if d >= 0 else ''}{d}）")
 
 
 def _sleep_status_bits(status: dict[str, Any]) -> list[str]:
     bits: list[str] = []
+    if float(status.get("sleep_debt_hours") or 0) >= 0.5:
+        bits.append(f"最近7天睡眠债约 {status.get('sleep_debt_hours')} 小时")
     if status.get("sleepiness_state"):
         bits.append(f"困意 {status.get('sleepiness', 0)}/100（{status['sleepiness_state']}）")
     dream = status.get("last_dream")
@@ -44,7 +57,21 @@ def _sleep_status_bits(status: dict[str, Any]) -> list[str]:
     return bits
 
 
-class LifeToolsMixin:
+def _append_share_bits(bits: list[str], status: dict[str, Any]) -> None:
+    if "share_urge" in status:
+        bits.append(f"分享欲 {round(float(status.get('share_urge', 0)) * 100)}/100")
+    event = status.get("last_share_event")
+    if isinstance(event, dict) and event.get("text"):
+        bits.append(f"最近可分享的事：{str(event['text'])[:120]}"
+                    "（是否分享、发群还是发说说由你决定）")
+    if (status.get("share_qzone_day") == status.get("date")
+            and status.get("share_qzone_count")):
+        bits.append(f"今天已发说说 {status.get('share_qzone_count', 0)} 条")
+    if status.get("group_share_day") == status.get("date"):
+        bits.append(f"今天群分享 {status.get('group_share_count', 0)} 条（每日2–5）")
+
+
+class LifeToolsMixin(ShareAutonomyToolsMixin):
     @Tool(
         "life_status",
         brief_description="查看麦麦今天的生活线状态",
@@ -98,7 +125,7 @@ class LifeToolsMixin:
                 f"精力 {round(float(status.get('energy', 0)) * 100)}/100",
                 f"心情 {round(float(status.get('mood', 0)) * 100)}/100",
                 f"社交电量 {round(float(status.get('social_battery', 0)) * 100)}/100"]
-        bits += _sleep_status_bits(status)
+        _append_share_bits(bits, status); bits += _sleep_status_bits(status)
         if self.config.stats.enabled:
             satiety_note = {"full": "（有点撑）",
                             "uncomfortable": "（撑得难受，行动受阻）",
@@ -161,16 +188,16 @@ class LifeToolsMixin:
                                                    for x in sensory["items"][:3]))
         result = {"success": True, "description": "ok", "content": "；".join(bits) + "。",
                   "status": visible_life_status(status)}
-        if health_info is not None:
-            result["health"] = health_info
-        if feelings is not None:
-            result["feelings"] = feelings
+        if status.get("allowance_note"): result["content"] += "钱账：" + str(status["allowance_note"])
+        if health_info is not None: result["health"] = health_info
+        if feelings is not None: result["feelings"] = feelings
         if sensory is not None:
             result["sensory"] = sensory
         if avatar is not None:
             result["hygiene"] = avatar.get("hygiene")
             result["comfort"] = avatar.get("comfort")
         return result
+
 
     def _service_or_error(self) -> tuple[DailyService | None, dict[str, Any] | None]:
         if not self.config.plugin.enabled:
@@ -514,10 +541,13 @@ class LifeToolsMixin:
         except Exception as exc:
             return {"success": False, "description": "state_error", "error": f"请求状态更新失败：{type(exc).__name__}"}
 
+
     @Tool(
         "life_eat",
-        brief_description="吃点东西补饱腹感，会花钱",
-        detailed_description="醒着时吃饭/零食：satiety_gain 0-1 的饱腹感增量（默认 0.25），饱腹感 0-120%；超过100%有点撑、超过110%撑得难受、行动受阻。cost 是花费。",
+        brief_description="已停用：请用 life_food 吃有库存的食物",
+        detailed_description=("life_eat旧快捷入口已停用：不能凭文字直接补饱食/扣钱。"
+                              "请 life_food action=list 看真实库存，再用 action=eat item_id=... 吃；"
+                              "没得吃就用 life_food buy/cook，或去店里买。"),
         parameters={
             "text": {"type": "string", "description": "吃了什么，默认“吃了点东西”"},
             "satiety_gain": {"type": "number", "description": "饱腹感增量 0-1，默认 0.25"},
@@ -526,28 +556,11 @@ class LifeToolsMixin:
     )
     async def tool_life_eat(self, text: str = "吃了点东西", satiety_gain: float = 0.25,
                             cost: float = 0.0, **kwargs: Any) -> dict[str, Any]:
-        del kwargs
-        svc, err = self._service_or_error()
-        if err: return err
-        try:
-            gain = float(satiety_gain)
-            if gain < 0 or gain > 1 or cost < 0:
-                return {"success": False, "description": "bad_argument", "error": "satiety_gain 需在 0-1，cost 不能为负。"}
-            r = svc.eat(text.strip() or "吃了点东西", gain, float(cost))
-            if float(r.get("cost") or 0) > 0:
-                self._record_life_cash("ate", -float(r["cost"]), "meal",
-                                       text.strip() or "吃了点东西")
-            note = {"full": "有点撑", "uncomfortable": "撑得难受，行动受阻",
-                    "hungry": "有点饿", "very_hungry": "很饿，行动受阻",
-                    "comfortable": "舒适"}.get(
-                str(r.get("satiety_state") or ""), "")
-            content = (f"{text.strip() or '吃了点东西'}，饱腹感到 {r.get('satiety_percent', round(r['satiety']*100))}%"
-                       f"{('（' + note + '）') if note else ''}，花了 {r['cost']:g} 元。")
-            return {"success": True, "description": "ok", "content": content, **r}
-        except ValueError:
-            return {"success": False, "description": "insufficient_money", "error": "钱不够，吃不起。"}
-        except Exception as exc:
-            return {"success": False, "description": "state_error", "error": f"进食失败：{type(exc).__name__}"}
+        del kwargs, text, satiety_gain, cost
+        return {"success": False, "description": "legacy_eat_disabled",
+                "error": "life_eat已停用：食物都有数量，不能凭文字空吃。"
+                         "先用 life_food action=list 看库存，再 action=eat item_id=...；"
+                         "没有就去买/做。"}
 
     @Tool(
         "life_sleep",
@@ -565,12 +578,21 @@ class LifeToolsMixin:
         if err: return err
         try:
             if action == "start":
-                mins = int(minutes) if minutes and minutes > 0 else default_sleep_minutes(time.time())
-                svc.start_sleep(time.time() + mins * 60)
+                now = time.time()
+                mins = int(minutes) if minutes and minutes > 0 else default_sleep_minutes(now)
+                from maimai_daily.sleep_system import sleep_latency_minutes
+                latency = sleep_latency_minutes(svc.engine.state, now)
+                svc.start_sleep(now + mins * 60, onset_minutes=float(latency))
                 kind = svc.engine.state.sleep.kind
                 label = "午休" if kind == "nap" else "睡觉"
+                content = f"准备{label}了，大概 {mins} 分钟后再叫你。"
+                if latency:
+                    content = (f"准备{label}了，但现在不算太困，先闭眼慢慢睡，可能 "
+                               f"{latency} 分钟后才睡着；约 {mins} 分钟后叫你。")
+                content += " 睡不着也可以 life_sleep(action='wake') 起来，照常清醒活动。"
                 return {"success": True, "description": "ok",
-                        "content": f"准备{label}了，大概 {mins} 分钟后再叫你。", "sleep_kind": kind}
+                        "content": content, "sleep_kind": kind,
+                        "sleep_onset_minutes": latency}
             if action == "doze":
                 if svc.engine.state.sleep.stage != "awake":
                     return {"success": False, "description": "already_sleeping", "error": "现在已经困得迷糊了。"}
@@ -678,7 +700,10 @@ class LifeToolsMixin:
                               "尿意低就只排便。"
                               "如果便意已达90%以上，action=urinate 小便时会顺带把大便也排掉；"
                               "便意低就只小便。"
-                              "超过100%很难受，上课/会议时要结合情节先请假（老师可能同意也可能不批）。"),
+                              "超过100%很难受，上课/会议时要结合情节先请假（老师可能同意也可能不批）。"
+                              "必须先到 bathroom（共用卫生间；life_world action=enter scene_id=bathroom），"
+                              "不能在卧室就地解决。成功后自动用1张厕纸，手会变脏；去洗手台 "
+                              "life_hygiene action=wash_hands 洗手。"),
         parameters={"action": {"type": "string", "required": True,
                                "description": "status / urinate / defecate / both"}},
     )
@@ -701,6 +726,18 @@ class LifeToolsMixin:
         if a not in ("urinate", "defecate", "both"):
             return {"success": False, "description": "bad_action",
                     "error": "action 只能是 status / urinate / defecate / both。"}
+        now = time.time()
+        try:
+            store = WorldStore(self._data_dir() / "world_state.json", now)
+            loc = str((store.data.get("current_location") or {}).get("location_id") or "")
+            scene = (store.data.get("scenes") or {}).get(loc) or {}
+            if scene.get("kind") != "bathroom":
+                return {"success": False, "description": "need_bathroom",
+                        "error": "现在不在厕所，不能就地解决。先用 life_world action=enter "
+                                 "scene_id=bathroom 去共用卫生间（会算路程，到点再enter到达），"
+                                 "到了再用 life_toilet。"}
+        except (OSError, ValueError, KeyError, TypeError):
+            store = None
         try:
             r = svc.use_toilet(a)
         except RuntimeError:
@@ -717,7 +754,73 @@ class LifeToolsMixin:
             content += " 上大厕时膀胱本来也有尿意，顺带一块排了。"
         if r.get("auto_defecated"):
             content += " 小便时便意也到了，顺带把大便一块排了。"
+        if store is not None:
+            try:
+                from maimai_daily.world_hygiene import after_toilet
+                h = after_toilet(store, now)
+                store.save()
+                content += " " + h.get("text", "")
+                r["hygiene"] = h
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         return {"success": True, "description": "ok", "content": content, **r}
+
+    @Tool(
+        "life_hygiene",
+        brief_description="洗手、擦嘴、洗脸，查看厕纸/抽纸/洗手液/洗面奶",
+        detailed_description=("卫生：action=status 看手/嘴/脸和用品；wash_hands / wash_face "
+                              "要在有洗手台的 bathroom 才能做（先 life_world action=enter "
+                              "scene_id=bathroom，到点再 enter 到达）。wipe_mouth 必带 method："
+                              "tissue=抽纸擦（耗1张），hand=用手背抹一下（不耗纸）。上完厕所手会变脏、"
+                              "吃完嘴会脏；做不了就如实说，别假装洗过/擦过。用品用完要补。"),
+        parameters={
+            "action": {"type": "string", "required": True,
+                       "description": "status / wash_hands / wipe_mouth / wash_face"},
+            "method": {"type": "string",
+                       "description": "wipe_mouth 时用：tissue（抽纸）或 hand（手抹）"},
+        },
+    )
+    async def tool_life_hygiene(self, action: str = "status", method: str = "",
+                                **kwargs: Any) -> dict[str, Any]:
+        del kwargs
+        svc, err = self._service_or_error()
+        if err:
+            return err
+        a = (action or "status").strip().lower()
+        now = time.time()
+        try:
+            store = WorldStore(self._data_dir() / "world_state.json", now)
+            from maimai_daily.world_hygiene import (ensure, status_text, wash_hands,
+                                                     wipe_mouth, wash_face)
+            h = ensure(store)
+            if a == "status":
+                store.save()
+                return {"success": True, "description": "ok",
+                        "content": status_text(store), "hygiene": h}
+            if svc.engine.state.sleep.stage != "awake":
+                return {"success": False, "description": "sleeping", "error": "睡着时先别做卫生。"}
+            if a in ("wash_hands", "wash_face"):
+                loc = str((store.data.get("current_location") or {}).get("location_id") or "")
+                scene = (store.data.get("scenes") or {}).get(loc) or {}
+                if scene.get("kind") != "bathroom":
+                    return {"success": False, "description": "need_bathroom",
+                            "error": "洗手台在共用卫生间：先 life_world action=enter "
+                                     "scene_id=bathroom，到点再 enter 到达，再来洗手/洗脸。"}
+            if a == "wash_hands":
+                r = wash_hands(store, now)
+            elif a == "wipe_mouth":
+                r = wipe_mouth(store, now, method)
+            elif a == "wash_face":
+                r = wash_face(store, now)
+            else:
+                return {"success": False, "description": "bad_action",
+                        "error": "action 只能是 status / wash_hands / wipe_mouth / wash_face。"}
+            if not r.get("success"):
+                return r
+            store.save()
+            return {"success": True, "description": "ok", "content": r.get("text", ""), **r}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return {"success": False, "description": "hygiene_failed", "error": str(exc)[:160]}
 
     @Tool(
         "life_drink",
@@ -746,3 +849,70 @@ class LifeToolsMixin:
                            f"{round(r.get('bladder', 0)*100)}%。",
                 "before": {"hydration_percent": before.get("hydration_percent"),
                            "dehydration_percent": before.get("dehydration_percent")}, **r}
+
+
+    @Tool(
+        "life_profile",
+        brief_description="PersonaProfile Pack 管理：status / preview / apply / undo（管理员配置用）",
+        detailed_description=(
+            "这是配置管理，不是角色扮演；除非用户明确要求预览/切换 Profile，不要自己调用。"
+            "action=status 看当前 profile；preview/apply 的 payload 是 JSON 字符串，profile 可放 payload 或 payload.profile。"
+            "profile: {profile_version:1,name,description?,settings:{plugin.display_name,plugin.timezone,"
+            "world.weather_place/weather_latitude/weather_longitude,world.social_enabled,world.npc_mode,"
+            "world.npc_daily_auto_simulations,autonomy.quiet_start_hour/quiet_end_hour,"
+            "health.profile_age/profile_sex}}。"
+            "显式部署 override 优先于 Profile（默认会被跳过并报告 conflicts）；apply 走 ConfigCenter 审计、可 undo。"
+            "Profile 只改起始配置，不改已发生的历史。"
+        ),
+        parameters={
+            "action": {"type": "string", "description": "status / preview / apply / undo"},
+            "payload": {"type": "string", "description": "JSON 字符串：profile 或 {profile:...}；undo 可带 seq"},
+        },
+        timeout_ms=30000,
+    )
+    async def tool_life_profile(self, action: str = "status", payload: str = "",
+                                **kwargs: Any) -> dict[str, Any]:
+        del kwargs
+        center = getattr(self, "_config_center", None)
+        if center is None:
+            return {"success": False, "description": "no_config_center",
+                    "error": "配置中心不可用，不能管理 PersonaProfile。"}
+        from maimai_daily.persona_profile import (apply_profile, preview_profile,
+                                                   profile_status, undo_profile)
+        a = str(action or "status").strip().lower()
+        if a == "status":
+            return {"success": True, "description": "ok", **profile_status(center, self._data_dir())}
+        try:
+            data = json.loads(payload or "{}")
+        except (TypeError, ValueError):
+            return {"success": False, "description": "bad_payload",
+                    "error": "payload 要是 JSON 字符串。"}
+        if not isinstance(data, dict):
+            return {"success": False, "description": "bad_payload",
+                    "error": "payload 要是 JSON 对象。"}
+        if a in ("apply", "undo"):
+            import hmac
+            admin_cfg = getattr(self.config, "admin", None)
+            expected = str(getattr(admin_cfg, "token", "") or "")
+            given = str(data.get("admin_token") or "")
+            if not expected or not hmac.compare_digest(given.encode("utf-8"),
+                                                        expected.encode("utf-8")):
+                return {"success": False, "description": "admin_token_required",
+                        "error": "apply/undo 需要 admin_token（config.admin.token）。"}
+        try:
+            if a == "preview":
+                out = preview_profile(center, data.get("profile", data))
+                return {"success": True, "description": "profile_preview",
+                        "changes": out["changes"], "skipped_conflicts": out["skipped_conflicts"]}
+            if a == "apply":
+                out = apply_profile(center, data.get("profile", data),
+                                    data_dir=self._data_dir(), now=time.time())
+                return {"success": True, "description": "profile_applied", **out}
+            if a == "undo":
+                out = undo_profile(center, self._data_dir(), data.get("seq"))
+                return {"success": True, "description": "profile_undone", **out}
+        except ValueError as exc:
+            return {"success": False, "description": "profile_error",
+                    "error": str(exc)[:200]}
+        return {"success": False, "description": "bad_action",
+                "error": "action 只支持 status/preview/apply/undo。"}

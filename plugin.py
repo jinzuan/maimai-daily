@@ -1,9 +1,7 @@
 """麦麦琐事 MaiBot 适配壳（第一版，仅 life_status；未上线）。
-
 核心状态机、记忆账本与宿主能力适配分别在 maimai_daily/ 中；这里只做 SDK 接线。
 """
 from __future__ import annotations
-
 import asyncio
 from datetime import datetime
 import json
@@ -13,14 +11,11 @@ import sys
 import time
 from typing import Any
 from zoneinfo import ZoneInfo
-
 from maibot_sdk import Field, MaiBotPlugin, PluginConfigBase
-
 # 插件 runner 不会自动把插件目录放进 sys.path；核心包随插件目录一起部署。
 _PLUGIN_DIR = Path(__file__).resolve().parent
 if str(_PLUGIN_DIR) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_DIR))
-
 from maimai_daily.service import DailyService
 from maimai_daily.data_safety import ensure_data_dir_safe, resolve_data_dir, FREE_OPEN_NOTICE
 from maimai_daily.admin_server import AdminServer, build_dashboard
@@ -30,16 +25,18 @@ from maimai_daily.observer_store import observer_settings
 from maimai_daily.world import WorldStore
 from maimai_daily.watcher import DailyWatcherMixin
 from maimai_daily.timeutil import set_default_tz
+from maimai_daily.sdk_sections import AutonomySection, QzoneImageSection
 from maimai_daily.tools_memory import MemoryToolsMixin
 from maimai_daily.tools_world import WorldToolsMixin
 from maimai_daily.tools_life import LifeToolsMixin; from maimai_daily.tools_courses import CourseToolsMixin
+from maimai_daily.sleep_catchup import SleepCatchupMixin
+from maimai_daily.tools_sleep_review import SleepReviewToolsMixin
 from maimai_daily.tools_health import HealthToolsMixin
 from maimai_daily.tools_people import PeopleToolsMixin
 from maimai_daily.providers import ProviderRegistry, MockProvider
 from maimai_daily.tools_provider import ProviderToolsMixin
 from maimai_daily.tools_self_extension import SelfServiceToolsMixin
 from maimai_daily.tools_food import FoodToolsMixin
-
 logger = logging.getLogger(__name__)
 # 约定：broad except 只用于 SDK 回调/工具边界兜底（返回结构化错误或让 watcher 不退出）；
 # 状态机、判定纯函数内部不要吞异常。新增 broad except 受 tests/test_quality.py 基线约束。
@@ -84,6 +81,8 @@ class WorldSection(PluginConfigBase):
     enabled: bool = Field(default=False, description="生活圈场景世界开关（可选重模块）")
     auto_expand: bool = Field(default=False, description="按需模型生成新场景开关")
     social_enabled: bool = Field(default=False, description="NPC 互动影响社交电量/心情（模拟，默认关）")
+    npc_mode: str = Field(default="encounter", description="NPC模拟档位：off/encounter(默认相遇)/advanced(并行人生)")
+    npc_daily_auto_simulations: int = Field(default=2, description="advanced 档每天自动模拟NPC人生的次数；主动找不占")
     weather_enabled: bool = Field(default=False, description="是否允许查询天气（默认关，显式开才联网）")
     weather_place: str = Field(default="北京", description="天气地点显示名（默认北京）")
     weather_latitude: float = Field(default=39.9042, description="天气纬度（默认北京）")
@@ -91,12 +90,7 @@ class WorldSection(PluginConfigBase):
     weather_cache_minutes: int = Field(default=30, description="天气缓存分钟数")
     chore_jitter_ratio: float = Field(default=0.10, description="家务浮动时间比例 0..0.5；0=不浮动")
     chore_instant: bool = Field(default=False, description="家务瞬时完成（用户可配置全局覆盖）")
-
-class AutonomySection(PluginConfigBase):
-    idle_nudge_minutes: int = Field(default=90, description="醒着且无事时，最多隔多久轻推一次想下一步")
-    max_idle_nudges_per_day: int = Field(default=4, description="每日最多自动轻推次数")
-    quiet_start_hour: int = Field(default=23, description="安静时段开始（含）")
-    quiet_end_hour: int = Field(default=8, description="安静时段结束（不含）")
+    facility_fee_enabled: bool = Field(default=True, description="是否按设施功率扣电费；学校全包等场景可关")
 
 class MemorySection(PluginConfigBase):
     day_chars: int = Field(default=8400, description="每日小结层总字数容量（含近7天，可调）")
@@ -124,6 +118,8 @@ class HealthSection(PluginConfigBase):
     profile_sex: str = Field(default="", description="档案性别：female/male/other/unspecified")
     profile_age: int = Field(default=0, description="档案年龄（仅用于周期记录年龄门槛）")
     cycle_min_age: int = Field(default=15, description="周期记录最低年龄")
+    aging_enabled: bool = Field(default=False, description="可选：老化发展（默认关，用户自己勾）")
+    chronic_enabled: bool = Field(default=False, description="可选：慢病风险发展（默认关，不是诊断）")
 
 class ProviderSection(PluginConfigBase):
     enabled: bool = Field(default=False, description="体验/创作 provider 总开关（默认关）")
@@ -144,9 +140,11 @@ class DailyLifeConfig(PluginConfigBase):
     admin: AdminSection = Field(default_factory=AdminSection)
     health: HealthSection = Field(default_factory=HealthSection)
     providers: ProviderSection = Field(default_factory=ProviderSection)
+    qzone_image: QzoneImageSection = Field(default_factory=QzoneImageSection)
 
-class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, LifeToolsMixin,
-                      CourseToolsMixin, HealthToolsMixin, PeopleToolsMixin, ProviderToolsMixin,
+class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixin, MemoryToolsMixin,
+                     WorldToolsMixin, LifeToolsMixin, CourseToolsMixin, HealthToolsMixin, PeopleToolsMixin,
+                     ProviderToolsMixin,
                       SelfServiceToolsMixin, FoodToolsMixin, MaiBotPlugin):
     config_model = DailyLifeConfig
 
@@ -202,19 +200,19 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
                                 Path(__file__).resolve().parent)
 
     def _prepare_provider_registry(self) -> None:
+        from maimai_daily.hooks import HookBus
+        from maimai_daily.provider_ext import load_external_providers
         cfg = getattr(self.config, "providers", None)
         allowed = list(getattr(cfg, "enabled_ids", []) or [])
         blocked = list(getattr(self.config.access, "plugin_blacklist", []) or [])
-        registry = getattr(self, "_provider_registry", None)
-        if registry is None:
-            registry = ProviderRegistry(enabled=bool(getattr(cfg, "enabled", False)),
-                                        allowed_ids=allowed, blocklist=blocked)
-            registry.register(MockProvider())
-            self._provider_registry = registry
-        else:
-            registry.enabled = bool(getattr(cfg, "enabled", False))
-            registry.allowed_ids = allowed
-            registry.blocklist = set(blocked)
+        registry = ProviderRegistry(enabled=bool(getattr(cfg, "enabled", False)),
+                                    allowed_ids=allowed, blocklist=blocked)
+        registry.register(MockProvider())
+        self._provider_registry = registry
+        self._hook_bus = HookBus()  # rebuild: disabled/removed extensions lose old hooks
+        allow_plugins = list(getattr(self.config.access, "plugin_allowlist", []) or [])
+        permitted = (lambda pid: pid in allow_plugins) if allow_plugins else None
+        load_external_providers(registry, self._data_dir(), permitted, self._hook_bus)
 
     def _apply_saved_model_choice(self) -> None:
         """加载管理端/麦麦选过的宿主模型任务，持久化在插件数据目录。"""
@@ -236,6 +234,7 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
             return
         try:
             svc = DailyService.open(self._data_dir(), today=self._today(), clock=time.time)
+            svc.facility_fee_enabled = bool(self.config.world.facility_fee_enabled)
             svc.memory.set_budgets(
                 day=int(self.config.memory.day_chars), month=int(self.config.memory.month_chars),
                 year=int(self.config.memory.year_chars), longterm=int(self.config.memory.longterm_chars),
@@ -308,6 +307,7 @@ class DailyLifePlugin(DailyWatcherMixin, MemoryToolsMixin, WorldToolsMixin, Life
     async def _refresh_after_admin_config(self) -> None:
         await self._open_service()
         self._apply_saved_model_choice()
+        self._prepare_provider_registry()
         self._ensure_watch_task()
 
     def _ensure_watch_task(self) -> None:

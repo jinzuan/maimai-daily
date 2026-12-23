@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import hashlib
-import time
 from typing import Any
 from maimai_daily.timeutil import local_dt
 
@@ -110,3 +109,28 @@ def advance_prices(store: Any, now: float) -> int:
             quote_price(store, str(tid), base, now)
             count += 1
     return count
+
+
+def catalog_quote(store: Any, type_id: str, entry: dict[str, Any], now: float) -> dict[str, Any]:
+    """catalog 条目的动态报价（未启用时仍是固定 base）."""
+    try:
+        base = float(entry.get("price_estimate") or 0)
+    except (TypeError, ValueError):
+        base = 0.0
+    return quote_price(store, str(type_id), base, now)
+
+
+def record_price_trade(store: Any, type_id: str, quote: dict[str, Any],
+                       actual_price: float, now: float, kind: str) -> None:
+    """记录成交价历史（有界200条；只有动态价开启时记录每笔）."""
+    if not isinstance(quote, dict) or not quote.get("dynamic"):
+        return
+    state = store.data.setdefault("price_state", {})
+    trades = state.setdefault("trades", [])
+    trades.append({"ts": round(float(now), 2), "key": str(type_id), "kind": str(kind),
+                   "unit_price": round(float(actual_price), 2),
+                   "base_price": quote.get("base_price"),
+                   "factor": quote.get("price_factor"),
+                   "reason": quote.get("price_reason", "")})
+    if len(trades) > 200:
+        del trades[:-200]

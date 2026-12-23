@@ -25,6 +25,120 @@ def _taste_text(info: dict[str, Any]) -> str:
     return "、".join(names.get(k, k) for k, v in profile.items() if float(v) >= 0.25) or "味道淡淡的"
 
 
+def _food_record_id(store: Any, raw: Any) -> str:
+    """接受 food record id、食物名或 def_id，解析到 foods 的记录 id。"""
+    raw = str(raw or "").strip()
+    foods = store.data.get("foods", {})
+    if raw in foods:
+        return raw
+    if raw:
+        for rid, rec in foods.items():
+            if raw in (str(rec.get("name") or ""), str(rec.get("def_id") or "")):
+                return rid
+    return raw
+
+
+def _food_def_id(store: Any, raw: Any) -> str:
+    """即兴配料要 food_defs 的 id；允许食物名、def_id 或 foods 记录 id。"""
+    raw = str(raw or "").strip()
+    defs = store.data.get("food_defs", {})
+    if raw in defs:
+        return raw
+    for did, definition in defs.items():
+        if str(definition.get("name") or "") == raw:
+            return did
+    rec = (store.data.get("foods") or {}).get(_food_record_id(store, raw)) or {}
+    if str(rec.get("def_id") or "") in defs:
+        return str(rec["def_id"])
+    return raw
+
+
+def _normalize_ingredients(store: Any, raw: Any) -> Any:
+    if not isinstance(raw, list):
+        return raw
+    out = []
+    for item in raw:
+        if isinstance(item, str):
+            out.append({"food_id": _food_def_id(store, item), "amount": 1})
+        elif isinstance(item, dict):
+            req = dict(item)
+            fid = req.get("food_id") or req.get("def_id") or req.get("id") or req.get("name")
+            req["food_id"] = _food_def_id(store, fid)
+            if req.get("amount") is None and req.get("qty") is not None:
+                req["amount"] = req["qty"]
+            out.append(req)
+        else:
+            out.append(item)
+    return out
+
+
+def _normalize_food_call(store: Any, a: str, data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    data = dict(data)
+    if a == "cook":
+        recipes = store.data.get("recipes", {})
+        rid = str(data.get("recipe_id") or data.get("recipe") or "").strip()
+        if rid and rid not in recipes:
+            rid = next((k for k, r in recipes.items() if str(r.get("name") or "") == rid), rid)
+        if data.get("improvise") or (data.get("ingredients") and rid not in recipes):
+            a = "improvise"
+            data["ingredients"] = _normalize_ingredients(store, data.get("ingredients"))
+        elif rid:
+            data["recipe_id"] = rid
+    elif a == "improvise":
+        data["ingredients"] = _normalize_ingredients(store, data.get("ingredients"))
+    elif a in ("inspect", "sign", "taste", "open", "seal", "desiccant", "store",
+               "unstore", "take", "discard", "eat"):
+        raw = data.get("id") or data.get("food_id") or data.get("item_id")
+        if raw:
+            data["id"] = _food_record_id(store, raw)
+    return a, data
+
+
+def _raw_food_risk(definition: dict[str, Any], cook_quality: Any) -> str:
+    """Uncooked egg/meat warnings; ordinary raw vegetables are not flagged."""
+    if cook_quality is not None:
+        return ""
+    name = str(definition.get("name") or "")
+    def_id = str(definition.get("id") or "")
+    if ("蛋" in name or "egg" in def_id.lower()) and "蛋糕" not in name:
+        return "egg"
+    meat_words = ("肉", "鸡", "鸭", "鹅", "牛", "猪", "羊", "鱼", "虾", "蟹", "meat",
+                  "chicken", "beef", "pork", "fish", "shrimp")
+    if any(w in name or w in def_id.lower() for w in meat_words):
+        return "meat"
+    return ""
+
+
+def _missing_tools_hint(store: Any, missing: list[str], now: float) -> str:
+    from maimai_daily.world_equipment import available_tools
+    wanted = {str(x).casefold() for x in missing if str(x)}
+    cur = str((store.data.get("current_location") or {}).get("location_id") or "")
+    current = str(((store.data.get("scenes") or {}).get(cur) or {}).get("name") or cur or "这里")
+    here_names = "、".join(str(x.get("name") or x.get("id") or "") for x in available_tools(store, cur))
+    here_text = here_names or "没有可用的厨具/设施"
+    takeout = (' 不想走也可以 life_food action=buy payload={"def_id":"…","qty":1,'
+               '"via":"takeout"} 点现成的外卖。')
+    for sid, scene in (store.data.get("scenes") or {}).items():
+        if sid == cur:
+            continue
+        have = set()
+        for row in available_tools(store, sid):
+            have.update(str(t).casefold() for t in row.get("tool_types") or [])
+        if not wanted <= have:
+            continue
+        try:
+            mins = int(store.travel_estimate(sid, now).get("minutes") or 0)
+        except (KeyError, ValueError, TypeError):
+            mins = -1
+        trip = f"步行约{mins}分钟，" if mins >= 0 else ""
+        return (f"你现在在「{current}」，这里的厨具/设施：{here_text}；没有{'、'.join(missing)}。"
+                f"「{scene.get('name', sid)}」有这些厨具（scene_id={sid}）：用 life_world "
+                f"action=enter scene_id={sid} 出发（{trip}到点再enter到达），到了再 cook。"
+                + takeout)
+    return (f"你现在在「{current}」，这里的厨具/设施：{here_text}；缺{'、'.join(missing)}。"
+            "附近没有齐这些厨具的地方；先买或找同类型物件再做。" + takeout)
+
+
 class FoodToolsMixin:
     def _food_env(self, store: WorldStore, now: float) -> tuple[float, float]:
         try:
@@ -41,6 +155,7 @@ class FoodToolsMixin:
 
     def _food_action(self, store: WorldStore, svc: Any, a: str, data: dict[str, Any],
                      now: float, temp: float, humidity: float) -> dict[str, Any]:
+        a, data = _normalize_food_call(store, a, data)
         if a == "define_food":
             info = store.food_define(data, now)
             store.save()
@@ -68,7 +183,8 @@ class FoodToolsMixin:
                     "content": text or "今天还没有营养记录。", **info}
         if a == "list":
             rows = store.food_list(now, temp, humidity)
-            text = "、".join(f"{x['name']} {x['remaining']}{x['unit']}" for x in rows) or "食物柜是空的。"
+            text = ("、".join(f"{x['id']} {x['name']} {x['remaining']}{x['unit']}" for x in rows)
+                    or "食物柜是空的。")
             return {"success": True, "description": "ok", "content": text, "foods": rows}
         if a == "inspect":
             info = store.food_inspect(str(data.get("id") or ""), now, temp, humidity)
@@ -205,6 +321,7 @@ class FoodToolsMixin:
             missing = "、".join(info.get("missing_tools", []))
             return {"success": False, "description": "missing_tools",
                     "error": f"缺少厨具/设施类型：{missing}。先买或找到同类型的物件再做。",
+                    "hint": _missing_tools_hint(store, info.get("missing_tools") or [], now),
                     **info}
         if state == "started":
             items = "、".join(info.get("ingredient_names", []))
@@ -273,6 +390,7 @@ class FoodToolsMixin:
             missing = "、".join(info.get("missing_tools", []))
             return {"success": False, "description": "missing_tools",
                     "error": f"缺少厨具/设施类型：{missing}。先买或找到同类型的物件再做。",
+                    "hint": _missing_tools_hint(store, info.get("missing_tools") or [], now),
                     **info}
         store.save()
         if info.get("state") == "started":
@@ -327,6 +445,8 @@ class FoodToolsMixin:
         elif mode == "reusable":
             rec = add_dirty_ware(store, "用过的" + (table_label or "碗筷"), "tableware", now)
             tableware.update({"dirty_ware": dirty_public(rec), "needs_wash": True})
+        from maimai_daily.world_hygiene import mark_mouth_dirty
+        mark_mouth_dirty(store, now)
         store.save()
         taste = _taste_text(info)
         content = (f"吃了{info['food']['name']}（{info['amount']}{info['food'].get('unit', '份')}）："
@@ -351,17 +471,28 @@ class FoodToolsMixin:
                 content += " 用一次性碗筷盛着吃的，吃完碗筷丢掉了，不用洗。"
         elif mode == "reusable":
             content += f" 吃完的{table_label or '碗筷'}还脏着，要记得洗。"
+        raw_risk = _raw_food_risk(definition, quality)
+        if raw_risk == "egg":
+            content += " ⚠️这是生鸡蛋：能吃，但有沙门氏菌风险，不建议生吃，最好做熟。"
+        elif raw_risk == "meat":
+            content += " ⚠️这是生肉/生禽：风险比生蛋更高，不建议生吃，要彻底煮熟。"
+        content += " 嘴吃脏了，可以 life_hygiene action=wipe_mouth（method=tissue 抽纸擦 / hand 手抹）。"
         return {"success": True, "description": "ok", "content": content,
                 "taste": taste, "preference": info["preference"],
                 "flavors": info["flavors"], "package_text": info["package_text"],
                 "satiety_gain": gain, "satiety": r["satiety"],
                 "bad": bad, "sickness_risk": risk, "sick": sick,
-                "tableware": tableware, **info}
+                "raw_risk": raw_risk, "tableware": tableware, **info}
 
     @Tool(
         "life_food",
         brief_description="食物柜/做菜：定义食物配方、买、开封、取量、煮、吃",
-        detailed_description=("模型先 define_food 定义食物（口味/偏好/包装/保质期/开封后变质小时/单位包装量）；"
+        detailed_description=("【payload必看】list/defs 看 id。eat payload={'id':'food_1','amount':1}；"
+                              "cook payload={'recipe_id':'tomato_egg_stirfry'}；即兴新菜必须 action='improvise'，"
+                              "payload={'name':'番茄炒蛋','ingredients':[{'food_id':'tomato','amount':2},"
+                              "{'food_id':'egg','amount':2}],'minutes':10}。"
+                              "不要自编recipe_id，也不要把菜名当id；list结果每行会显示id。"
+                              "模型先 define_food 定义食物（口味/偏好/包装/保质期/开封后变质小时/单位包装量）；"
                               "define_recipe 定义配料→成品的配方；buy 需 via=canteen（在食堂 dining 场景）"
                               "或 via=takeout（外卖有等待）；到点后再用同 payload 领。cook 需 "
                               "recipe.minutes 时间（原料先扣），做完收菜，熟练度影响口味。"
@@ -420,6 +551,8 @@ class FoodToolsMixin:
                                        now, temp, humidity)
             return sanitize_food_for_tool(result)
         except KeyError as exc:
-            return {"success": False, "description": "not_found", "error": f"没有：{exc}"}
+            return {"success": False, "description": "not_found", "error": f"没有：{exc}",
+                    "hint": "list 的 foods[].id（如 food_1）给 eat；cook 用 recipe_id（recipes的id），"
+                            "即兴新菜要用 action=improvise，ingredients的food_id用 food_defs id（tomato/egg）。"}
         except (ValueError, TypeError) as exc:
             return {"success": False, "description": "food_error", "error": str(exc)}

@@ -239,9 +239,9 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
 .sensory-col{justify-content:flex-start}.feeling-summary{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
-<header class="topbar"><div class="topleft"><a class="backlink" href="/">← 首页</a>
+<header class="topbar"><div class="topleft"><a class="backlink" href="/">← 碳酸月球</a>
 <div class="brand"><span class="orb"></span><div><b>麦麦<span>生活观测窗</span></b>
-<small>MAIMAI DAILY · LIVE OBSERVATORY</small></div></div></div>
+<small>MAIMAI · LIVE OBSERVATORY</small></div></div></div>
 <div class="topright"><span class="live"><i></i>LIVE</span>
 <span id="updated">连接中…</span></div></header>
 <main id="app"><section id="hero" class="hero loading">正在读取她的此刻…</section>
@@ -259,7 +259,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
 <section id="metricsHistory" class="card span12"></section>
 <section id="tables" class="card span12"></section></main>
 <footer class="footer">只读观察层 · 不收录、不写入 · 数值每 4 秒自动更新（不刷新整页） ·
-<span>© Maimai Daily contributors</span>
+<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">冀ICP备2026036035号</a>
 <br>本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，
 由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。
 开源地址：https://github.com/jinzuan/maimai-daily</footer>
@@ -302,6 +302,24 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     return '<div class="mini"><small>'+esc(label)+'</small><b>'+esc(value)+'</b><i>'+
       esc(unit)+'</i></div>';
   }
+  function sleepStageLabel(s){
+    return {awake:'醒着',dozing:'打盹',light_sleep:'浅睡',deep_sleep:'深睡',rem_sleep:'REM'}[s.sleep_stage]||'';
+  }
+  function activityDisplay(s,fallback){
+    if(s.activity)return s.activity;
+    var st=sleepStageLabel(s);
+    if(s.phase==='sleeping'||(s.sleep_stage&&s.sleep_stage!=='awake')){
+      return st&&st!=='醒着'?'正在'+st:'正在睡觉';
+    }
+    return fallback;
+  }
+  function airWord(v){
+    if(v==null)return '';
+    if(v>=0.75)return '清新';
+    if(v>=0.5)return '还行';
+    if(v>=0.3)return '有点闷';
+    return '浑浊';
+  }
   function renderHero(d){
     var s=d.status||{},w=d.world||{};
     var loc=w.name||'还未进入场景';
@@ -309,6 +327,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     var chips=[];
     if(s.date)chips.push(s.date);
     if(w.ambient_temp_c!=null)chips.push(fmt(w.ambient_temp_c,1)+'°C');
+    if(w.environment&&w.environment.freshness!=null)chips.push('空气 '+airWord(w.environment.freshness));
     if(s.phase)chips.push(s.phase);
     if(s.schedule_count)chips.push('今日安排 '+s.schedule_count);
     if(w.pose)chips.push(w.pose);
@@ -316,7 +335,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     var out='<div class="hero-copy"><div class="eyebrow">NOW · 此刻的麦麦</div><h1>'+esc(loc)+
       '</h1><div class="hero-path">'+esc(path)+'</div><div class="activity"><span class="pulse-dot">'+
       '</span><span class="act-label">此刻在做</span>'+
-      esc(s.activity||'空闲')+'</div><div class="chips">'+chips.map(function(x){
+      esc(activityDisplay(s,'空闲'))+'</div><div class="chips">'+chips.map(function(x){
         return '<span class="chip">'+esc(x)+'</span>';}).join('')+'</div></div><div class="hstats">'+
       st.map(function(x){return '<div class="hstat"><span>'+x[0]+'</span><b>'+x[1]+'<i>%</i></b>'+
         '<div class="hmini"><i style="width:'+x[1]+'%"></i></div></div>';}).join('')+'</div>';
@@ -326,14 +345,49 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     var s=d.status||{},w=d.world||{};
     var path=(w.path||[]).join(' › ')||'还没进入世界';
     var ph={busy:'在忙',awake:'醒着',sleeping:'睡觉中'}[s.phase]||s.phase||'—';
-  var st={awake:'醒着',dozing:'打盹',light_sleep:'浅睡',deep_sleep:'深睡',rem_sleep:'REM'}[s.sleep_stage]||'';
+    var st=sleepStageLabel(s);
     var ex={indoor:'室内',outdoor:'室外',semi_open:'半开放'}[w.exposure]||w.exposure||'—';
+    var env=w.environment||{},envBits=[];
+    var ss=s.sleep_settlement||{},as=s.activity_settlement||{},settleBits=[];
+    if(ss.credited_seconds>0)settleBits.push('睡眠已结算 '+(ss.credited_seconds/3600).toFixed(1)+'/9h');
+    if(as&&as.settled_ratio!=null)settleBits.push('活动进度 '+Math.round(as.settled_ratio*100)+'%');
+    if(env.available){
+      var ind=env.indoor||{};
+      if(ind.humidity!=null)envBits.push('湿度 '+fmt(ind.humidity,0)+'%');
+      if(ind.co2_ppm!=null)envBits.push('CO₂ '+Math.round(ind.co2_ppm)+'ppm');
+      if(ind.pm25_ug_m3!=null)envBits.push('PM2.5 '+Math.round(ind.pm25_ug_m3));
+      if(ind.ach_effective!=null)envBits.push('换气 '+fmt(ind.ach_effective,1)+'/h');
+      if(ind.air_speed_mps!=null)envBits.push('风感 '+fmt(ind.air_speed_mps,2)+'m/s');
+      if(ind.window_open!=null)envBits.push(ind.window_open?'窗 开':'窗 关');
+      if(env.windows&&env.windows.length&&env.windows[0].orientation_deg!=null)envBits.push(
+        '窗向 '+Math.round(env.windows[0].orientation_deg)+'°');
+      if(env.wind_channel_factor&&Math.abs(env.wind_channel_factor-1)>0.01)envBits.push(
+        '狭管×'+fmt(env.wind_channel_factor,2));
+      var ow=env.outdoor||{};
+      if(ow.temp_c!=null)envBits.push('室外 '+fmt(ow.temp_c,1)+'°C');
+      if(ow.wind_kmh&&ow.wind_kmh>0)envBits.push('外风 '+fmt(ow.wind_kmh,1)+'km/h'+
+        (ow.wind_dir_deg!=null?' '+Math.round(ow.wind_dir_deg)+'°':''));
+      if(w.thermoregulation&&w.thermoregulation.clothing_clo!=null)envBits.push(
+        '衣物 '+fmt(w.thermoregulation.clothing_clo,2)+'clo');
+      if(env.freshness!=null)envBits.push('空气'+airWord(env.freshness));
+      if(env.odor>=0.25)envBits.push(env.odor_note||'有点异味');
+      if(env.occupants)envBits.push(env.occupants+' 人在场');
+      if(env.heat_w)envBits.push('热源 '+Math.round(env.heat_w)+'W');
+      if(env.facility_burden&&env.facility_burden.total_w)envBits.push(
+        '电器 '+Math.round(env.facility_burden.total_w)+'W≈'+env.facility_burden.yuan_per_hour+'元/h');
+      if(env.heating&&env.heating.length){
+        var ht=env.heating[0];
+        envBits.push('暖气'+(ht.power?'开':'关')+(ht.setpoint_c!=null?' '+fmt(ht.setpoint_c,0)+'°C':''));
+      }
+    }
     return '<div><div class="k">LOCATION · 地点</div><div class="v big">'+esc(w.name||'未进入场景')+
       '</div><div class="vsub">'+esc(path)+'</div></div>'+
-      '<div><div class="k">DOING · 正在做什么</div><div class="v big">'+esc(s.activity||'没在做什么')+
-      '</div><div class="vsub">'+esc(ph)+(st?' · '+esc(st):'')+'</div></div>'+
+      '<div><div class="k">DOING · 正在做什么</div><div class="v big">'+esc(activityDisplay(s,'没在做什么'))+
+      '</div><div class="vsub">'+esc(ph)+(st?' · '+esc(st):'')+
+      (settleBits.length?' · '+esc(settleBits.join(' · ')):'')+'</div></div>'+
       '<div><div class="k">环境</div><div class="v">'+esc(fmt(w.ambient_temp_c,1))+'°C</div>'+
-      '<div class="vsub">'+esc(ex)+(w.pose?' · '+esc(w.pose):'')+'</div></div>'+
+      '<div class="vsub">'+esc(ex)+(w.pose?' · '+esc(w.pose):'')+'</div>'+
+      (envBits.length?'<div class="vsub">'+esc(envBits.join(' · '))+'</div>':'')+'</div>'+
       '<div><div class="k">此刻</div><div class="v">'+esc(s.date||'')+'</div>'+
       '<div class="vsub">地点与活动每 4 秒同步</div></div>';
   }
@@ -377,7 +431,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
   function bodyVitals(d){
     var s=d.status||{},vt=s.vitals||{};
     var bp=fmt(vt.blood_pressure_systolic)+'/'+fmt(vt.blood_pressure_diastolic);
-    return '<div class="vitalgrid">'+vital('血压',bp,'mmHg')+vital('体温',fmt(vt.body_temp_c,1),'°C')+
+    return '<div class="vitalgrid">'+vital('血压',bp,'mmHg')+vital('核心体温',fmt(vt.body_temp_c,1),'°C')+
       vital('血氧',fmt(vt.oxygen_saturation_percent,1),'%')+
       vital('呼吸',fmt(vt.respiratory_rate,1),'/min')+vital('血糖',fmt(s.blood_glucose,1),'mmol/L')+
       vital('平均动脉压',fmt(vt.mean_arterial_pressure),'mmHg')+
@@ -757,6 +811,7 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     if(!tablesCard)return;
     var t=d.tables||{},w=t.weather||{},r=t.recipes||{},o=t.objects||{},s=t.shops||{};
     var e=t.economy||{};
+    var cond=conditionBrief(t);
     var wtext=w.available?('天气 '+((w.text||'')+' '+(w.temp_c==null?'':w.temp_c+'°C')))
       :('天气 无（'+((w.temp_source)||'seasonal_model')+'）');
     var stat=wtext+' / 食谱 '+((r.count)||0)+' / 物件 '+((o.count)||0)+' / 商店 '+((s.count)||0)+
@@ -769,8 +824,19 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     var pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';
     var eco=economyBrief(t);if(eco){var ebox=document.createElement('div');ebox.innerHTML=eco;det.appendChild(ebox);}
     var brief=courseBrief(t);if(brief){var box=document.createElement('div');box.innerHTML=brief;det.appendChild(box);}
+    if(cond){var cbox=document.createElement('div');cbox.innerHTML=cond;det.appendChild(cbox);}
     pre.style.maxHeight='320px';pre.style.overflow='auto';
     pre.textContent=JSON.stringify(t,null,2);det.appendChild(pre);tablesCard.appendChild(det);
+  }
+  function conditionBrief(t){
+    var c=t.condition||{},ld=c.low_durability||[],dw=c.dirty_ware||[];
+    if(!ld.length&&!dw.length)return '';
+    var h='<div><b>耐久/脏污</b>：耐久偏低 '+ld.length+'，待洗 '+dw.length;
+    if(ld.length)h+=' · 低耐久：'+ld.slice(0,4).map(function(x){
+      return esc(x.name)+' '+Math.round(Number(x.durability||0)*100)+'%';}).join('，');
+    if(dw.length)h+=' · 待洗：'+dw.slice(0,4).map(function(x){
+      return esc(x.name)+'（'+esc(x.state_text||'')+'）';}).join('，');
+    return h+'</div>';
   }
   var HIST_LABELS={energy:'精力',mood:'心情',satiety:'饱腹',hydration:'水分',stress:'压力',
     social_battery:'社交电量',bladder:'膀胱',bowel:'便意',health:'健康',dehydration:'脱水',
@@ -779,11 +845,14 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     h_ghrelin:'饥饿素',h_leptin:'瘦素',h_dopamine:'多巴胺',h_serotonin:'血清素',
     h_oxytocin:'催产素',h_noradrenaline:'去甲肾上腺素',h_adrenaline:'肾上腺素',
     h_endorphin:'内啡肽',brain_prefrontal:'前额叶',brain_limbic:'边缘系统',
-    brain_reward:'奖赏回路',brain_memory:'记忆',brain_visual:'视觉',brain_language:'语言'};
+    brain_reward:'奖赏回路',brain_memory:'记忆',brain_visual:'视觉',brain_language:'语言',
+    env_freshness:'空气清新度',env_odor:'异味',env_co2_load:'CO₂负荷',env_temp_load:'温度偏离',
+    env_core_temp_c:'核心体温',env_air_speed_mps:'风感m/s',env_ach_effective:'换气ACH',
+    env_window_open:'窗开1/0',env_outdoor_temp_c:'室外温',env_outdoor_wind_kmh:'外风km/h'};
   var HIST_COLORS=['#d18b2c','#bd5f91','#3f8d68','#2e86b9','#c34c42','#8170b5',
     '#7c8b2c','#a25a3a','#288a86','#9b6c2d','#ab6b9a','#4b72b0','#6f9a3d','#a56c5d'];
   var HIST_GROUPS=[['core','综合'],['needs','需求'],['emotion','情绪'],['body','身体'],
-    ['hormones','激素'],['brain','脑区']];
+    ['hormones','激素'],['brain','脑区'],['environment','环境'],['thermo','冷热风场']];
   var HIST_LEVELS=[['simple','精简'],['standard','标准'],['detail','详细']];
   var HIST_HOURS=[[6,'6 小时'],[12,'12 小时'],[24,'24 小时'],[48,'48 小时'],
     [72,'3 天'],[168,'7 天'],[336,'14 天']];
@@ -904,12 +973,12 @@ def admin_dashboard_html() -> str:
     html = html.replace("<title>麦麦 · 生活观测窗</title>", "<title>麦麦生活圈 · 管理层观测台</title>")
     html = html.replace("<b>麦麦<span>生活观测窗</span></b>",
                         "<b>麦麦生活圈<span>管理层观测台</span></b>")
-    html = html.replace("<small>MAIMAI DAILY · LIVE OBSERVATORY</small>",
+    html = html.replace("<small>MAIMAI · LIVE OBSERVATORY</small>",
                         "<small>MAIMAI DAILY · ADMIN OBSERVATORY</small>")
     html = html.replace('<span class="live"><i></i>LIVE</span>',
                         '<span class="live"><i></i>ADMIN</span>')
-    html = html.replace('<a class="backlink" href="/">← 首页</a>',
-                        '<a class="backlink" href="/">← 首页</a>')
+    html = html.replace('<a class="backlink" href="/">← 碳酸月球</a>',
+                        '<a class="backlink" href="https://tsyq.jinzuan.work/">← 碳酸月球</a>')
     html = html.replace("只读观察层 · 不收录、不写入 · 数值每 4 秒自动更新（不刷新整页） ·",
                         "管理层观测台 · 需要管理密钥 · 只读 · 数值每 4 秒自动更新（不刷新整页） ·")
     marker = "  var busy=false;\n"

@@ -635,6 +635,12 @@ def _started_result(store: Any, job: dict[str, Any], now: float) -> dict[str, An
 def manual_wash_action(store: Any, data: dict[str, Any], object_id: str, now: float,
                        settings: Any = None) -> dict[str, Any]:
     jitter, instant = _settings(settings)
+    if (store.data.get("current_location") or {}).get("location_id"):
+        from maimai_daily.world_equipment import select_tools
+        if not select_tools(store, ["prep"]).get("ok"):
+            return {"success": False, "description": "need_kitchen",
+                    "error": "碗筷要到有厨房操作台的地方洗；先回 home 的厨房再洗。",
+                    "hint": "先 life_world enter scene_id=home（若在路上先等走到），再用 life_world action=wash。"}
     wid = str(data.get("id") or object_id or "").strip()
     if data.get("all"):
         ids = list((store.data.get("dirty_ware") or {}).keys())
@@ -668,4 +674,3 @@ def hand_laundry_action(store: Any, data: dict[str, Any], now: float,
     jitter, instant = _settings(settings)
     job = start_hand_laundry(store, now, jitter_ratio=jitter, instant=instant, override=data)
     return _started_result(store, job, now)
-

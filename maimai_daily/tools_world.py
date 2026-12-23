@@ -17,6 +17,7 @@ from maimai_daily import world_lookup
 from maimai_daily.weather import get_weather
 from maimai_daily.world_guide import world_guide_text
 from maimai_daily.world_utils import finite_price
+from maimai_daily.world_pricing import catalog_quote, record_price_trade
 
 AVATAR_ACTIONS = frozenset({
     "wear", "remove", "shower", "avatar", "hold", "release", "pocket_put",
@@ -42,7 +43,8 @@ EFFECT_ACTIONS = frozenset({
     "health_define", "health_observe", "health_summary", "health_series",
     "health_effect_define", "health_effect_list", "health_effect_delete", "health_apply",
     "health_cycle_log", "health_cycle_summary", "health_cycle_delete",
-    "person_define", "person_list", "person_delete", "person_interact",
+    "person_define", "person_list", "person_delete", "person_interact", "person_encounter",
+    "stock_define", "stock_list", "stock_quote", "stock_buy", "stock_sell", "stock_history",
     "order_change_location",
 })
 
@@ -58,7 +60,7 @@ class WorldToolsMixin:
             "chore_collect 收尾（outcome=hang/basket）或不管；chore_ack 标记；wardrobe_put/take；hang_clothes；discard_ware 扔脏具；"
             "pose 在物件上摆姿势（如躺在床上）；weather 查当前天气（weather_enabled=true 才联网）；"
             "snapshot 只读看当前位置/pose/温度给后台；"
-            "set_action 声明消耗/产出动作，use 在容器上用；"
+            "set_action 声明消耗/产出动作，use 在容器上用；window_open/window_close 用 object_id 开关可开的窗（别用 use）；"
             "wear/remove（payload 给 slot/layer）穿脱、shower 洗澡、avatar 看穿着与身体；"
             "hold/release/pocket_put/pocket_take 用双手和口袋（payload 可给 hand）；"
             "equip_bag/bag_put/bag_take/bag_remove 用背包（payload 可给 mode/hand）；"
@@ -82,7 +84,9 @@ class WorldToolsMixin:
             "rental_list/rental_return 看租借到期/归还；"
             "service_list/service_use 看/使用当前 venue 的声明式服务；"
             "health_define/observe/summary/series/effect_* 通用健康指标（非诊断）；"
-            "person_* NPC 网上/现实分层；"
+            "person_* NPC 网上/现实分层；person_encounter 记录一起做过什么；"
+            "person_define 可带 gender/occupation/age_band/call_name（默认按职业+性别自动叫叔叔阿姨等）；"
+            "stock_* 是纸面虚拟股市（stock_define/list/quote/buy/sell/history；非真实券商、不是投资建议）；"
             "set_scene / set_plant 接收 payload（JSON 字符串）增改，delete_scene / delete_plant 删除。"
             "set_scene 可带 tier=city/large/small/room、floor/floor_label；"
             "floor_index 看楼层索引；list 传 scene_id 看下一层。"
@@ -118,6 +122,7 @@ class WorldToolsMixin:
                        "place_item/weather_define/weather_set/weather_forecast/"
                        "rental_list/rental_return/sensor_read/"
                        "floor_index/"
+                       "window_open/window_close/"
                        "set_scene/delete_scene/set_plant/delete_plant"},
             "scene_id": {"type": "string", "description": "enter/clean 的场景 id、move 的目标场景或 delete_scene 的 id"},
             "object_id": {"type": "string", "description": "look/water/move 的物件或盆栽 id，或 delete_plant 的 id"},
@@ -367,6 +372,12 @@ class WorldToolsMixin:
             return self._world_catalog(store, "catalog_search", payload, now)
         if a.startswith("shop_"):
             return self._world_shop(store, svc, a, payload, now)
+        if a.startswith("stock_"):
+            from maimai_daily.world_stock import stock_action
+            reply = stock_action(store, svc, a, payload, now)
+            store.save()
+            svc.save()
+            return reply
         if a.startswith("service_"):
             return self._world_service(store, svc, a, payload, object_id, now)
         if a.startswith("health_"):
@@ -451,7 +462,9 @@ class WorldToolsMixin:
             entry = store.data["catalog"].get(tid)
             if entry is None:
                 raise KeyError(tid)
-            price = finite_price(data.get("price", entry.get("price_estimate", 0)))
+            quote = catalog_quote(store, tid, entry, now)
+            price = finite_price(data.get("price", quote["price"]))
+            record_price_trade(store, tid, quote, price, now, "buy")
             money = float(svc.engine.state.money)
             if money < price:
                 raise ValueError("insufficient_money")
@@ -470,7 +483,9 @@ class WorldToolsMixin:
             entry = store.data["catalog"].get(tid)
             if entry is None:
                 raise KeyError(tid)
-            price = finite_price(data.get("price", entry.get("price_estimate", 0)))
+            quote = catalog_quote(store, tid, entry, now)
+            price = finite_price(data.get("price", quote["price"]))
+            record_price_trade(store, tid, quote, price, now, "rent")
             hours = finite_price(data.get("duration_hours", 24))
             if hours <= 0:
                 raise ValueError("bad_duration")
@@ -562,7 +577,9 @@ class WorldToolsMixin:
             entry = store.data["catalog"].get(tid)
             if entry is None:
                 raise KeyError(tid)
-            price = finite_price(data.get("price", entry.get("price_estimate", 0)))
+            quote = catalog_quote(store, tid, entry, now)
+            price = finite_price(data.get("price", quote["price"]))
+            record_price_trade(store, tid, quote, price, now, "order")
             fee = finite_price(data.get("shipping_fee", 0))
             total = round(price + fee, 2)
             money = float(svc.engine.state.money)
@@ -616,6 +633,7 @@ class WorldToolsMixin:
             money = float(svc.engine.state.money)
             if money < total:
                 raise ValueError("insufficient_money")
+            if (food_out := store.shop_food_checkout(entry, item_id, qty, total, svc, now)): return food_out
             deal = store.shop_take(item_id, qty)
             got = store.acquire_item({"id": deal["item"].get("id"), "name": deal["item"].get("name"),
                                       "type": deal["item"].get("type"), "attrs": deal["item"].get("attrs")},
@@ -632,26 +650,8 @@ class WorldToolsMixin:
 
     def _world_service(self, store: WorldStore, svc: Any, a: str, payload: str,
                        object_id: str, now: float) -> dict[str, Any]:
-        data = json.loads(payload or "{}")
-        services = store.scene_services()
-        if a == "service_list":
-            names = "、".join(f"{x['name']}({x['price']})" for x in services) or "没有服务"
-            return {"success": True, "description": "ok", "content": names,
-                    "services": services}
-        service_id = str(data.get("service_id") or object_id or "").strip()
-        entry = next((x for x in services if x["id"] == service_id), None)
-        if entry is None:
-            raise KeyError(service_id)
-        price = finite_price(entry.get("price", 0))
-        money = float(svc.engine.state.money)
-        if money < price:
-            raise ValueError("insufficient_money")
-        svc.engine.state.money = round(money - price, 2)
-        svc.save()
-        store.add_ledger("service_paid", service_id, 1, price, now, entry.get("note", ""))
-        store.save()
-        return {"success": True, "description": "ok",
-                "content": f"已使用服务：{entry['name']}，花 {price}。", "service": entry}
+        from maimai_daily.world_services import world_service
+        return world_service(store, svc, a, payload, object_id, now)
 
     def _world_catalog(self, store: WorldStore, a: str, payload: str,
                        now: float) -> dict[str, Any]:

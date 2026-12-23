@@ -17,6 +17,7 @@ from maimai_daily.world_location import WorldLocationMixin
 from maimai_daily.world_object import WorldObjectMixin
 from maimai_daily.world_utils import (ID_RE, _normalize_object, _text, _validate_attrs, ambient,
     cleanliness_text, festival, people_count, plant_state, season, time_label)
+from maimai_daily.sync_lock import STATE_LOCK
 from maimai_daily.world_catalog import WorldCatalogMixin
 from maimai_daily.world_avatar import WorldAvatarMixin
 from maimai_daily.world_const import ACCESSORY_SLOTS, MAX_LAYER, WORN_SLOTS
@@ -66,9 +67,13 @@ class WorldStore(WorldCraftMixin, WorldTravelMixin, WorldCookingMixin, WorldFood
                 backup = self._quarantine_corrupt_world(now)
                 logger.warning("world json corrupt/unreadable; quarantined to %s", backup)
             self.data = {}
+        version = self.data.get("schema_version", 1)
+        if type(version) is not int or version != 1:
+            raise ValueError("world_schema_unsupported")
         for key in ("scenes", "plants", "cleanliness", "clean_at", "actions",
                     "loose_items", "outfits", "catalog", "craft_recipes", "craft_jobs"):
             self.data.setdefault(key, {})
+        self.data.setdefault("schema_version", 1)
         self.data.setdefault("ledger", [])
         self.data.setdefault("ledger_seq", 0)
         self.data.setdefault("orders", {})
@@ -105,7 +110,9 @@ class WorldStore(WorldCraftMixin, WorldTravelMixin, WorldCookingMixin, WorldFood
         ensure_condition(self)
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(self.path)
+        with STATE_LOCK:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+            tmp.write_text(json.dumps(self.data, ensure_ascii=False, separators=(",", ":")),
+                           encoding="utf-8")
+            tmp.replace(self.path)

@@ -9,14 +9,14 @@
 2. `docs/DATA_SAFETY.md` + `docs/AI_DEPLOYMENT_GUIDE.md` —— 任何部署/更新/恢复/迁移/卸载前**先**按它做。
 3. 本页 → `docs/EXTENSION_REFERENCE.md` → `docs/ARCHITECTURE.md` → 要改的具体模块。
 4. `LICENSE`、`docs/LICENSE_NOTES.md`、`AUTHORS.md` —— 许可 MIT；MaiBot 宿主 GPL-3.0 / SDK LGPL-3.0，不是同一种协议。
-5. 版本规则：`docs/VERSIONING.md` —— 正式 `0.1.1`；内部大版本 `900.x`；前沿 `800.x`。
+5. 版本规则：`docs/VERSIONING.md` —— 正式 `0.1.2`；内部大版本 `900.x`；前沿 `800.x`。
 
 ## 事实卡
 
-- 当前公开正式版：**0.1.1**；内部开发标签：**900.36.1**（`_manifest.version` 必须写纯三段，MaiBot 会校验；内部 900 也是三段）。
+- 当前公开正式版：**0.1.2**；内部开发标签：**900.84.5**（`_manifest.version` 必须写纯三段，MaiBot 会校验；内部 900 也是三段）。
 - 插件 id：`github.jinzuan.maimai-daily`；作者表：`AUTHORS.md`；许可证 MIT。
 - 28 个 `@Tool`（`maimai_daily/tools_*.py`）。`LifeState` 是生活数值的唯一状态；`WorldStore` 是世界。
-- 最近内部测试：**396 tests OK**；另外做过多轮手测和两次脱敏审查。
+- 最近内部测试：**552 tests OK**；另外做过多轮手测和两次脱敏审查。
 - **这只是实验**：一种推测是“麦麦缺少自己的生活线”；不是被证明的结论，不要把宣传写成事实。
 
 ## 红线（不要做）
@@ -45,7 +45,7 @@
 | `maimai_daily/data_safety.py` | 数据目录守卫 + 免费开源声明常量 |
 | `docs/` | 所有说明；`docs/WORLD_GUIDE.md` 必须与 runtime `WORLD_GUIDE` 一致 |
 | `assets/icon.svg` / `icon.png` | 插件图标「生活线手账」；manifest `display.icon` 的 local 路径 |
-| `tests/` | 396 tests；quality gate + docs consistency + 行为测试 |
+| `tests/` | 552 tests；quality gate + docs consistency + 行为测试 |
 | `extras/stellaris_bridge/` | 可选 Stellaris 工具副包（默认只读；gateway + plugin） |
 
 ## 改代码的固定动作

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import copy
 import json
+import hashlib
+import math
 from pathlib import Path
 import time
 from typing import Any, Callable
@@ -100,7 +102,7 @@ class ConfigCenter:
         return container, field
 
     @staticmethod
-    def _coerce(old: Any, new: Any) -> Any:
+    def _coerce(old: Any, new: Any, path: str = "") -> Any:
         if isinstance(old, bool):
             if type(new) is not bool:
                 raise ValueError("bad_config_type")
@@ -110,7 +112,9 @@ class ConfigCenter:
                 raise ValueError("bad_config_type")
             return new
         if isinstance(old, float):
-            if type(new) not in (int, float) or new < 0:
+            if type(new) not in (int, float) or not math.isfinite(float(new)):
+                raise ValueError("bad_config_type")
+            if new < 0 and path not in ("world.weather_latitude", "world.weather_longitude"):
                 raise ValueError("bad_config_type")
             return float(new)
         if isinstance(old, str):
@@ -130,7 +134,7 @@ class ConfigCenter:
         for path, raw in changes.items():
             container, field = self._leaf(path)
             before = getattr(container, field)
-            after = self._coerce(before, raw)
+            after = self._coerce(before, raw, path)
             rows.append({"path": path, "before": before, "after": after})
         return rows
 
@@ -144,7 +148,23 @@ class ConfigCenter:
         rows = self._validated(changes)
         return {"changes": self._public(rows), "valid": True}
 
-    def apply(self, changes: dict[str, Any], reason: str = "") -> dict[str, Any]:
+    def apply(self, changes: dict[str, Any], reason: str = "",
+              request_id: str = "") -> dict[str, Any]:
+        idem_key = ""
+        change_hash = ""
+        if str(request_id or "").strip():
+            raw_id = str(request_id).strip()[:120]
+            idem_key = hashlib.sha256(raw_id.encode("utf-8")).hexdigest()[:40]
+            change_hash = hashlib.sha256(
+                json.dumps(changes, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            ).hexdigest()[:40]
+            for old in reversed(self.audit):
+                if old.get("idem_key") != idem_key:
+                    continue
+                if old.get("change_hash") != change_hash:
+                    raise ValueError("idempotency_conflict")
+                return {"seq": old.get("seq"), "changes": old.get("changes", []),
+                        "replayed": True}
         rows = self._validated(changes)
         for row in rows:
             container, field = self._leaf(row["path"])
@@ -155,6 +175,9 @@ class ConfigCenter:
         safe_rows = self._public(rows)
         entry = {"seq": seq, "ts": self.now_fn(), "kind": "apply",
                  "reason": str(reason)[:200], "changes": safe_rows}
+        if idem_key:
+            entry["idem_key"] = idem_key
+            entry["change_hash"] = change_hash
         self.audit.append(entry)
         self.audit = self.audit[-200:]
         self._write(self.audit_path, self.audit)
@@ -203,6 +226,6 @@ class ConfigCenter:
             try:
                 container, field = self._leaf(path)
                 old = getattr(container, field)
-                setattr(container, field, self._coerce(old, raw))
+                setattr(container, field, self._coerce(old, raw, path))
             except ValueError:
                 continue

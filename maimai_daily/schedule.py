@@ -87,6 +87,24 @@ def sleep_regularity(logs: list[dict[str, Any]], last_n: int = 7) -> float | Non
     return round(max(0.0, min(1.0, 1 - spread_min / 180.0)), 2)
 
 
+def sleep_debt_hours(logs: list[dict[str, Any]], now: float,
+                     *, target_hours: float = 8.0, days: float = 7.0) -> float:
+    """最近7天夜间睡眠对8h目标的累计缺口（不算nap/doze；无日志=0不是欠满7天）。"""
+    cutoff = float(now) - float(days) * 86400.0
+    debt_min = 0.0
+    for row in logs or []:
+        if not isinstance(row, dict) or row.get("kind") in ("nap", "doze"):
+            continue
+        try:
+            end = float(row.get("end"))
+            slept = max(0.0, float(row.get("slept_minutes", 0) or 0))
+        except (TypeError, ValueError):
+            continue
+        if cutoff <= end <= float(now):
+            debt_min += max(0.0, float(target_hours) * 60.0 - slept)
+    return round(min(24.0, debt_min / 60.0), 2)
+
+
 def next_deadlines(state: LifeState, now: float) -> dict[str, float]:
     """返回下一个需要关注的时间点（epoch 秒），没有则空。"""
     out: dict[str, float] = {}
@@ -137,7 +155,7 @@ def is_quiet_hour(hour: int, start: int, end: int) -> bool:
 
 
 def idle_nudge_due(state: LifeState, now: float, hour: int, today: str, *,
-                   interval_minutes: int = 90, max_per_day: int = 4,
+                   interval_minutes: int = 90, max_per_day: int = 0,
                    quiet_start_hour: int = 23, quiet_end_hour: int = 8) -> bool:
     """加速测试可复用的纯判定：空闲自驱该不该触发。"""
     if state.sleep.stage != SleepStage.AWAKE.value or state.activity is not None or state.pending_next_thought:
@@ -145,7 +163,7 @@ def idle_nudge_due(state: LifeState, now: float, hour: int, today: str, *,
     if is_quiet_hour(hour, int(quiet_start_hour), int(quiet_end_hour)):
         return False
     count = state.life_nudge_count if state.life_nudge_day == today else 0
-    if count >= max(0, int(max_per_day)):
+    if int(max_per_day) > 0 and count >= int(max_per_day):
         return False
     return now - float(state.last_life_nudge_at or 0.0) >= max(5, int(interval_minutes)) * 60
 
@@ -172,3 +190,55 @@ def share_nudge_due(state: LifeState, now: float, hour: int, *, threshold: float
             and state.share_urge >= threshold
             and not is_quiet_hour(hour, int(quiet_start_hour), int(quiet_end_hour))
             and now - float(state.last_share_nudge_at or 0.0) >= max(30, int(cooldown_minutes)) * 60)
+
+
+def share_event_candidate(state: LifeState, now: float,
+                          max_age: float = 12 * 3600) -> dict[str, Any] | None:
+    """最近值得分享、还没被单独提醒过的事件（过期/已提醒→None）。"""
+    ev = getattr(state, "last_share_event", None)
+    if not isinstance(ev, dict) or not str(ev.get("text") or "").strip():
+        return None
+    try:
+        age = float(now) - float(ev.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if age < 0 or age > max_age or ev.get("nudged_at") is not None:
+        return None
+    return ev
+
+
+def group_share_count_today(state: LifeState, today: str) -> int:
+    return int(state.group_share_count or 0) if state.group_share_day == today else 0
+
+
+def due_commitment_followups(state: LifeState, now: float) -> list[tuple[int, Any]]:
+    """到期且还没提醒过的 follow-up（index, Commitment）。"""
+    out: list[tuple[int, Any]] = []
+    for idx, c in enumerate(getattr(state, "commitments", []) or []):
+        if (getattr(c, "status", "") == "accepted" and getattr(c, "follow_up_at", None)
+                and float(c.follow_up_at) <= float(now)
+                and getattr(c, "follow_up_notified_at", None) is None):
+            out.append((idx, c))
+    return out
+
+
+def outreach_eligible(state: LifeState, now: float, hour: int, *, quiet_start_hour: int = 23,
+                      quiet_end_hour: int = 8, min_energy: float = 0.35,
+                      min_social: float = 0.35, cooldown_minutes: int = 60) -> tuple[bool, str]:
+    """主动找人前的资格检查；沉默/不适用不消耗额度。"""
+    if state.sleep.stage != SleepStage.AWAKE.value:
+        return False, "sleeping"
+    if state.activity is not None:
+        return False, "busy_activity"
+    if state.pending_next_thought:
+        return False, "pending_thought"
+    if is_quiet_hour(hour, int(quiet_start_hour), int(quiet_end_hour)):
+        return False, "quiet_hours"
+    if float(state.energy) < float(min_energy):
+        return False, "low_energy"
+    if float(state.social_battery) < float(min_social):
+        return False, "low_social"
+    if (state.last_outreach_at
+            and now - float(state.last_outreach_at) < max(0, int(cooldown_minutes)) * 60):
+        return False, "just_talked"
+    return True, "ok"

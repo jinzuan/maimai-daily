@@ -21,7 +21,8 @@ def fetch_weather(latitude: float, longitude: float, timeout: float = 4.0) -> di
     """同步抓 Open-Meteo current_weather；异常时由调用方走缓存/失败分支。"""
     query = urllib.parse.urlencode({"latitude": latitude, "longitude": longitude,
                                     "current": ("temperature_2m,relative_humidity_2m,weather_code,"
-                                                "wind_speed_10m,is_day,precipitation"),
+                                                "wind_speed_10m,wind_direction_10m,is_day,"
+                                                "precipitation"),
                                     "timezone": "auto"})
     url = "https://api.open-meteo.com/v1/forecast?" + query
     request = urllib.request.Request(url, headers={"User-Agent": "maimai-daily/0.4"})
@@ -32,6 +33,7 @@ def fetch_weather(latitude: float, longitude: float, timeout: float = 4.0) -> di
     return {"text": weather_text(code), "code": code,
             "temp_c": current.get("temperature_2m", current.get("temperature")),
             "wind_kmh": current.get("wind_speed_10m", current.get("windspeed")),
+            "wind_dir_deg": current.get("wind_direction_10m"),
             "humidity": current.get("relative_humidity_2m"),
             "precipitation": current.get("precipitation"),
             "is_day": bool(current.get("is_day", 1)), "source": "open-meteo"}

@@ -15,6 +15,7 @@ from maimai_daily.world_equipment import (object_volume_l, scene_capacity_l,
 from maimai_daily.world_utils import (ID_RE, _normalize_object, _text,
     _validate_attrs, ambient, cleanliness_text, festival, people_count, plant_state,
     season, time_label)
+from maimai_daily.world_services import normalize_service_effects
 
 SCENE_EFFECT_LIMITS = {
     "satiety_per_hour": (-0.2, 0.2), "energy_per_hour": (-0.2, 0.2),
@@ -207,9 +208,10 @@ class WorldLocationMixin:
                 raise ValueError("bad_service_price")
             if not 0 <= svc_price <= 100000:
                 raise ValueError("bad_service_price")
+            svc_effects = normalize_service_effects(raw.get("effects"))
             services[svc_id] = {"id": svc_id, "name": svc_name,
                                 "price": round(svc_price, 2),
-                                "note": _text(raw.get("note"), 100)}
+                                "note": _text(raw.get("note"), 100), "effects": svc_effects}
         raw_effects = payload.get("effects") or {}
         if not isinstance(raw_effects, dict):
             raise ValueError("bad_scene_effects")
@@ -565,6 +567,12 @@ class WorldLocationMixin:
             result["cleanliness"] = self.cleanliness_now(lid, now)
             result["weather"] = weather if source == "weather_api" else None
             result["sensory"] = self.current_sensory(now, hour, state)
+            from maimai_daily.thermoregulation import clothing_clo
+            av = self.data.get("avatar") or {}
+            result["thermoregulation"] = {
+                "core_temp_c": av.get("body_temp_c"),
+                "clothing_clo": clothing_clo(av.get("worn") or []),
+            }
             result["volume"] = scene_volume_summary(self, lid)
             result["tools"] = available_tools(self, lid)
             from maimai_daily.world_condition import dirty_ware_summary

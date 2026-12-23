@@ -12,6 +12,7 @@ from .hormones import bump_hormones, dopamine_reward_delta
 from .fitness import record_workout
 from .cognition import cognitive_failure_chance, cognitive_status
 from .nutrition import boost_nutrition_reserves
+from .mood_reasons import record_mood_delta
 from .sleep_system import (
     DOZE_FORCED_ENERGY, DOZE_ENERGY, DOZE_MINUTES, DREAM_CHANCE,
     auto_kind, auto_minutes, classify_sleep_kind, make_dream, stage_duration,
@@ -43,6 +44,7 @@ class Activity:
     interruptibility: float = 0.5  # 0 很专注，1 随时可打断
     kind: str = "general"
     intensity: float = 0.5  # 0 很轻，1 很猛；只用于软化感受与记录
+    settled_ratio: float = 0.0  # 持续结算已经按比例入账的进度（0..1）
 
 
 # 完成活动时的额外代价/收益（基础精力/心情变化另算）。
@@ -54,6 +56,7 @@ ACTIVITY_EFFECTS: dict[str, dict[str, float]] = {
     "chill": {"energy": -0.01, "stress": -0.04, "mood": 0.02},
     "general": {},
 }
+ACTIVITY_ACCRUAL_FIELDS = ("energy", "mood", "stress", "health", "share_urge")
 
 SATIETY_FULL = 1.0
 SATIETY_UNCOMFORTABLE = 1.1
@@ -114,6 +117,10 @@ class Commitment:
     estimated_minutes: int
     created_at: float
     status: str = "accepted"  # accepted / declined / done
+    follow_up_at: float | None = None
+    follow_up_topic: str = ""
+    follow_up_notified_at: float | None = None
+    follow_up_done_at: float | None = None
 
 
 @dataclass
@@ -127,11 +134,14 @@ class SleepState:
     stage_until: float | None = None
     cycle: int = 0
     rem_count: int = 0
+    last_recovery_at: float | None = None
+    recovery_credited_seconds: float = 0.0
 
 
 @dataclass
 class LifeState:
     date: str
+    schema_version: int = 2
     phase: str = "awake"
     sleep: SleepState = field(default_factory=SleepState)
     plans: list[PlanItem] = field(default_factory=list)
@@ -187,6 +197,36 @@ class LifeState:
     last_summary_nudge_day: str = ""
     last_memory_nudge_day: str = ""
     last_share_nudge_at: float = 0.0
+    last_share_event: dict[str, Any] | None = None
+    last_share_qzone_at: float = 0.0
+    share_qzone_day: str = ""
+    share_qzone_count: int = 0
+    recent_qzone_texts: list[str] = field(default_factory=list)
+    group_share_day: str = ""
+    group_share_count: int = 0
+    last_group_share_at: float = 0.0
+    last_group_share_message_id: str = ""
+    group_share_floor_day: str = ""
+    outreach_day: str = ""
+    outreach_counts: dict[str, int] = field(default_factory=dict)
+    last_outreach_at: float = 0.0
+    last_outreach_nudge_at: float = 0.0
+    outreach_nudge_day: str = ""
+    npc_auto_day: str = ""
+    npc_auto_count: int = 0
+    last_npc_auto_at: float = 0.0
+    longterm_day: str = ""
+    longterm_age_years: float = 0.0
+    chronic_risk: dict[str, float] = field(default_factory=dict)
+    outreach_nudge_count: int = 0
+    outreach_log: list[dict[str, Any]] = field(default_factory=list)
+    sleep_catchup: list[dict[str, Any]] = field(default_factory=list)
+    sleep_mentions: list[float] = field(default_factory=list)
+    sleep_failures: int = 0
+    sleep_review_wake_at: float = 0.0
+    mood_reasons: list[dict[str, Any]] = field(default_factory=list)
+    env_adaptation: dict[str, float] = field(default_factory=dict)
+    env_sensitivity: float = 1.0
     last_needs_update: float = 0.0
     pending_next_thought: bool = False  # 做完一件事后，等模型决定“接下来干嘛”
     day_buffer: list[dict[str, Any]] = field(default_factory=list)
@@ -306,7 +346,8 @@ class LifeEngine:
 
     @classmethod
     def load(cls, path: str | Path) -> "LifeEngine":
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        from maimai_daily.data_guard import migrate_state_dict
+        raw = migrate_state_dict(json.loads(Path(path).read_text(encoding="utf-8")))
         st = LifeState(
             date=raw["date"], phase=raw.get("phase", "awake"),
             sleep=SleepState(**raw.get("sleep", {})),
@@ -356,10 +397,44 @@ class LifeEngine:
             last_summary_nudge_day=str(raw.get("last_summary_nudge_day") or ""),
             last_memory_nudge_day=str(raw.get("last_memory_nudge_day") or ""),
             last_share_nudge_at=float(raw.get("last_share_nudge_at") or 0.0),
+            last_share_event=raw.get("last_share_event") or None,
+            last_share_qzone_at=float(raw.get("last_share_qzone_at") or 0.0),
+            share_qzone_day=str(raw.get("share_qzone_day") or ""),
+            share_qzone_count=int(raw.get("share_qzone_count") or 0),
+            recent_qzone_texts=[str(x)[:1000] for x in
+                                (raw.get("recent_qzone_texts") or [])][-5:],
+            group_share_day=str(raw.get("group_share_day") or ""),
+            group_share_count=int(raw.get("group_share_count") or 0),
+            last_group_share_at=float(raw.get("last_group_share_at") or 0.0),
+            last_group_share_message_id=str(raw.get("last_group_share_message_id") or ""),
+            group_share_floor_day=str(raw.get("group_share_floor_day") or ""),
+            outreach_day=str(raw.get("outreach_day") or ""),
+            outreach_counts={str(k): int(v) for k, v in (raw.get("outreach_counts") or {}).items()},
+            last_outreach_at=float(raw.get("last_outreach_at") or 0.0),
+            last_outreach_nudge_at=float(raw.get("last_outreach_nudge_at") or 0.0),
+            outreach_nudge_day=str(raw.get("outreach_nudge_day") or ""),
+            npc_auto_day=str(raw.get("npc_auto_day") or ""),
+            npc_auto_count=int(raw.get("npc_auto_count") or 0),
+            last_npc_auto_at=float(raw.get("last_npc_auto_at") or 0.0),
+            longterm_day=str(raw.get("longterm_day") or ""),
+            longterm_age_years=float(raw.get("longterm_age_years") or 0.0),
+            chronic_risk={str(k): float(v) for k, v in
+                          (raw.get("chronic_risk") or {}).items()},
+            outreach_nudge_count=int(raw.get("outreach_nudge_count") or 0),
+            outreach_log=list(raw.get("outreach_log") or [])[-200:],
+            sleep_catchup=list(raw.get("sleep_catchup") or [])[-30:],
+            sleep_mentions=[float(x) for x in (raw.get("sleep_mentions") or [])][-30:],
+            sleep_failures=int(raw.get("sleep_failures") or 0),
+            sleep_review_wake_at=float(raw.get("sleep_review_wake_at") or 0.0),
+            mood_reasons=list(raw.get("mood_reasons") or [])[-60:],
+            env_adaptation={str(k): float(v) for k, v in
+                            (raw.get("env_adaptation") or {}).items()},
+            env_sensitivity=float(raw.get("env_sensitivity") or 1.0),
             last_needs_update=float(raw.get("last_needs_update") or 0.0),
             pending_next_thought=bool(raw.get("pending_next_thought", False)),
             day_buffer=raw.get("day_buffer", []), events=raw.get("events", []),
         )
+        st.schema_version = int(raw.get("schema_version", 2))
         return cls(st)
 
     def save(self, path: str | Path) -> None:
@@ -408,6 +483,33 @@ class LifeEngine:
         self._event(now, "activity_start", f"开始{text}，预计{expected_minutes}分钟",
                     interruptibility=self.state.activity.interruptibility)
 
+    def settle_activity_progress(self, now: float) -> dict[str, float]:
+        """按已过/预计时间把活动体感效果逐段入账；结束只补剩余差额。"""
+        act = self.state.activity
+        if act is None:
+            return {}
+        expected = max(1.0, float(act.expected_minutes or 1))
+        started = float(act.started_at if act.started_at is not None else now)
+        ratio = _clamp((float(now) - started) / (expected * 60.0))
+        prior = _clamp(float(getattr(act, "settled_ratio", 0.0) or 0.0))
+        if ratio <= prior:
+            return {}
+        span = ratio - prior
+        applied: dict[str, float] = {}
+        mood_before = float(self.state.mood)
+        for key, value in ACTIVITY_EFFECTS.get(act.kind or "general", {}).items():
+            if key not in ACTIVITY_ACCRUAL_FIELDS:
+                continue
+            delta = float(value) * span
+            if delta == 0:
+                continue
+            setattr(self.state, key, _clamp(float(getattr(self.state, key, 0.0)) + delta))
+            applied[key] = round(delta, 6)
+        record_mood_delta(self.state, now, mood_before, "activity_progress",
+                          f"进行中：{str(act.text)[:80]}")
+        act.settled_ratio = ratio
+        return applied
+
     def use_toilet(self, now: float, kind: str = "both") -> dict[str, Any]:
         if self.state.sleep.stage != SleepStage.AWAKE.value:
             raise RuntimeError("睡着时不能上厕所")
@@ -433,7 +535,9 @@ class LifeEngine:
                 self.state.dehydration = _clamp(self.state.dehydration + 0.15)
             self.state.bowel = 0.0
             self.state.bowel_irritation = _clamp(self.state.bowel_irritation - 0.15)
+        mood_before = float(self.state.mood)
         self.state.mood = _clamp(self.state.mood + 0.02)
+        record_mood_delta(self.state, now, mood_before, "toilet", f"上完厕所（{kind}）舒服些")
         self._event(now, "toilet", f"去趟厕所解决了（{kind}），舒服多了。",
                     toilet_kind=kind, requested_kind=requested_kind,
                     auto_urinated=auto_urinated, auto_defecated=auto_defecated)
@@ -482,6 +586,7 @@ class LifeEngine:
         act = self.state.activity
         if not act:
             return None
+        self.settle_activity_progress(now)
         cognitive = cognitive_status(self.state)
         failure_chance = cognitive_failure_chance(self.state, act.kind)
         cognitive_failure = False
@@ -499,6 +604,8 @@ class LifeEngine:
         }
         if outcome == "done":
             for key, value in ACTIVITY_EFFECTS.get(act.kind or "general", {}).items():
+                if key in ACTIVITY_ACCRUAL_FIELDS:
+                    value = round(float(value) * (1.0 - _clamp(float(act.settled_ratio or 0.0))), 3)
                 delta[key] = round(delta.get(key, 0.0) + value, 3)
             if act.kind == "exercise":
                 delta["energy"] = round(delta["energy"] + 0.02 * float(self.state.endurance), 3)
@@ -515,7 +622,10 @@ class LifeEngine:
         if cognitive_failure:
             delta["stress"] = round(delta.get("stress", 0.0) + 0.03, 3)
         self.state.energy = _clamp(self.state.energy + delta["energy"])
+        mood_before = float(self.state.mood)
         self.state.mood = _clamp(self.state.mood + delta["mood"])
+        record_mood_delta(self.state, now, mood_before, "activity",
+                          f"活动「{str(act.text)[:80]}」{outcome}")
         for key in ("stress", "health", "satiety", "share_urge"):
             if key in delta:
                 if key == "satiety":
@@ -532,11 +642,14 @@ class LifeEngine:
                                    "endorphin": 0.04 if outcome == "done" and act.kind == "exercise" else 0.0})
         workout = None
         if outcome == "done" and act.kind == "exercise":
-            minutes = int((now - float(act.started_at or now)) / 60)
+            minutes = int((now - float(act.started_at if act.started_at is not None else now)) / 60)
             workout = record_workout(self.state, act.text, max(5, minutes), now,
                                      getattr(act, "intensity", 0.5))
         self.state.pending_next_thought = True
         self._event(now, "activity_end", f"{'完成' if outcome == 'done' else '结束'}了{act.text}", outcome=outcome, **delta)
+        if outcome == "done":
+            self.state.last_share_event = {"ts": now, "text": f"完成了{str(act.text).strip()[:200]}",
+                                           "kind": "activity"}
         out = {"text": act.text, "outcome": outcome, "next_thought_due": True, **delta}
         out["failure_chance"] = failure_chance
         out["cognitive_failure"] = cognitive_failure
@@ -549,6 +662,7 @@ class LifeEngine:
         act = self.state.activity
         if not act:
             return None
+        self.settle_activity_progress(now)
         self.state.activity = None
         self.state.phase = "awake"
         self.state.pending_next_thought = True
@@ -574,7 +688,10 @@ class LifeEngine:
             act = self.state.activity
             due = act.started_at + act.expected_minutes * 60
             conflict = max(0, int((now + estimated_minutes * 60 - due) // 60))
+            mood_before = float(self.state.mood)
             self.state.mood = _clamp(self.state.mood - 0.04)
+            record_mood_delta(self.state, now, mood_before, "commitment",
+                              f"答应{source}与当前活动时间冲突")
         self._event(now, "commitment_accept", f"答应{source}：{text}（约{estimated_minutes}分钟）",
                     estimated_minutes=estimated_minutes, conflict_minutes=conflict)
         return {"accepted": True, "conflict_minutes": conflict}
@@ -583,6 +700,23 @@ class LifeEngine:
         c = Commitment(text, source, 0, now, status="declined")
         self.state.commitments.append(c)
         self._event(now, "commitment_decline", f"没答应{source}：{text}")
+
+    def add_followup(self, now: float, text: str, source: str = "群友",
+                     after_minutes: int = 30, topic: str = "") -> dict[str, Any]:
+        """记下“等会儿/下班再接着说”的约定；到点由 watcher 提醒一次。"""
+        if self.state.sleep.stage != SleepStage.AWAKE.value:
+            raise RuntimeError("睡着时不能记约定")
+        text = " ".join(str(text or "").split())[:200]
+        if not text:
+            raise ValueError("missing_text")
+        delay = max(1, min(7 * 24 * 60, 30 if after_minutes is None else int(after_minutes)))
+        c = Commitment(text=text, source=str(source or "群友")[:40], estimated_minutes=1,
+                       created_at=now, follow_up_at=now + delay * 60,
+                       follow_up_topic=(str(topic or text)[:120]))
+        self.state.commitments.append(c)
+        self._event(now, "followup_add", f"记下待续：{c.follow_up_topic}（约{delay}分钟后）")
+        return {"index": len(self.state.commitments) - 1, "follow_up_at": c.follow_up_at,
+                "topic": c.follow_up_topic}
 
     def eat(self, now: float, text: str = "吃了点东西", satiety_gain: float = 0.25, cost: float = 0.0,
             mood_gain: float = 0.02) -> dict[str, Any]:
@@ -606,7 +740,9 @@ class LifeEngine:
             # 饿了吃东西才有小奖赏；饱了再吃也不是无条件“糖=多巴胺”。
             bump_hormones(self.state, {"dopamine": round(max(0.0, 0.55 - old_satiety) * 0.04, 3)})
         self.state.money = round(max(0.0, self.state.money - cost), 2)
+        mood_before = float(self.state.mood)
         self.state.mood = _clamp(self.state.mood + max(0.0, float(mood_gain)))
+        record_mood_delta(self.state, now, mood_before, "eat", text[:80])
         note = satiety_text(self.state.satiety)
         self._event(now, "eat", f"{text}（饱腹感+{gain}，花{cost:g}元）{('·' + note) if note else ''}",
                     satiety_gain=gain, cost=cost, satiety_state=satiety_band(self.state.satiety))
@@ -647,16 +783,30 @@ class LifeEngine:
         return {"deleted": False, "old": old, "text": clean}
 
     def start_sleep(self, now: float, expected_wake_at: float,
-                    stage: str = SleepStage.LIGHT.value, kind: str | None = None) -> None:
+                    stage: str = SleepStage.LIGHT.value, kind: str | None = None,
+                    onset_minutes: float = 0.0) -> None:
         if stage not in (SleepStage.LIGHT.value, SleepStage.DEEP.value, SleepStage.REM.value):
             raise RuntimeError("无效睡眠阶段")
         if kind not in ("night", "nap"):
             kind = classify_sleep_kind(now, expected_wake_at)
+        if float(onset_minutes or 0.0) > 0:
+            self.state.sleep = SleepState(
+                stage=SleepStage.DOZING.value, started_at=now,
+                expected_wake_at=expected_wake_at, kind=kind, stage_index=0,
+                stage_until=now + max(1.0, float(onset_minutes)) * 60.0,
+                last_recovery_at=now)
+            self.state.phase = "sleeping"
+            bump_hormones(self.state, {"melatonin": 0.08})
+            self._event(now, "sleep_attempt", "决定睡觉了，还不太困，先闭眼躺一会儿",
+                        sleep_kind=kind, onset_minutes=round(float(onset_minutes), 1))
+            return
         idx = stage_index_for_stage(stage)
         self.state.sleep = SleepState(
             stage=stage, started_at=now, expected_wake_at=expected_wake_at,
             kind=kind, stage_index=idx,
-            stage_until=now + stage_duration(kind, idx) * 60.0)
+            stage_until=now + stage_duration(kind, idx) * 60.0,
+            last_recovery_at=now)
+        self.state.sleep_failures = 0
         self.state.phase = "sleeping"
         bump_hormones(self.state, {"melatonin": 0.20})
         self._event(now, "sleep_start", "准备睡了", sleep_kind=kind)
@@ -672,7 +822,8 @@ class LifeEngine:
         self.state.sleep = SleepState(
             stage=SleepStage.DOZING.value, started_at=now, quality=0.55,
             kind=kind, stage_index=0,
-            stage_until=now + max(1.0, float(minutes)) * 60.0)
+            stage_until=now + max(1.0, float(minutes)) * 60.0,
+            last_recovery_at=now)
         self.state.phase = "sleeping"
         self._event(now, "sleep_doze", "困得直打盹……")
         return True
@@ -689,11 +840,39 @@ class LifeEngine:
             return False
         return True
 
+    def _settle_sleep_recovery(self, now: float) -> float:
+        """把尚未结算的睡眠时间入账：0.10×quality/小时，同一次睡眠最多9小时。"""
+        s = self.state.sleep
+        if s.stage == SleepStage.AWAKE.value:
+            return 0.0
+        last = s.last_recovery_at
+        if last is None:
+            last = float(s.started_at if s.started_at is not None else now)
+            s.last_recovery_at = last
+        try:
+            span = max(0.0, float(now) - float(last))
+        except (TypeError, ValueError):
+            span = 0.0
+        if span <= 0:
+            return 0.0
+        left = max(0.0, 9.0 * 3600.0 - float(s.recovery_credited_seconds or 0.0))
+        used = min(span, left)
+        delta = 0.10 * (used / 3600.0) * max(0.0, float(s.quality))
+        if used > 0:
+            s.recovery_credited_seconds = float(s.recovery_credited_seconds or 0.0) + used
+            self.state.energy = _clamp(float(self.state.energy) + delta)
+        s.last_recovery_at = float(now)
+        return round(delta, 6)
+
     def sleep_progress(self, now: float, rng: random.Random | None = None) -> dict[str, Any]:
         """时间流逝时推进睡眠：打盹→睡着、夜睡/午休周期、REM 偶发梦。"""
         out: dict[str, Any] = {}
         rng = rng or random
         s = self.state.sleep
+        if s.stage != SleepStage.AWAKE.value:
+            settled_energy = self._settle_sleep_recovery(now)
+            if settled_energy > 0:
+                out["energy_delta"] = round(settled_energy, 4)
         if s.stage == SleepStage.AWAKE.value:
             if self._auto_doze_due(now) and self.start_doze(now):
                 out["doze_started"] = True
@@ -702,11 +881,17 @@ class LifeEngine:
             if s.stage_until is not None and now >= s.stage_until:
                 kind = s.kind if s.kind in ("night", "nap") else auto_kind(now)
                 mins = auto_minutes(kind)
+                expected = s.expected_wake_at
+                if expected is None or float(expected) <= now:
+                    expected = now + mins * 60.0
                 self.state.sleep = SleepState(
                     stage=SleepStage.LIGHT.value, started_at=now,
-                    expected_wake_at=now + mins * 60.0, quality=s.quality,
+                    expected_wake_at=float(expected), quality=s.quality,
                     kind=kind, stage_index=0,
-                    stage_until=now + stage_duration(kind, 0) * 60.0)
+                    stage_until=now + stage_duration(kind, 0) * 60.0,
+                    last_recovery_at=now,
+                    recovery_credited_seconds=float(s.recovery_credited_seconds or 0.0))
+                self.state.sleep_failures = 0
                 self._event(now, "sleep_start", "打盹滑进了睡眠", sleep_kind=kind)
                 out.update(fell_asleep=True, kind=kind)
             return out
@@ -752,17 +937,21 @@ class LifeEngine:
         return False
 
     def wake_up(self, now: float, continue_sleep_until: float | None = None,
-                wake_style: str = "slow") -> dict[str, Any]:
+                wake_style: str = "slow", penalize: bool = True) -> dict[str, Any]:
         s = self.state.sleep
         if s.stage == SleepStage.AWAKE.value:
             return {"woke": False, "reason": "already_awake"}
+        settled_delta = self._settle_sleep_recovery(now)
         if continue_sleep_until is not None:
             s.expected_wake_at = continue_sleep_until
             self._event(now, "sleep_again", "醒了但还不想起，再眯一会儿")
             return {"woke": False, "sleep_again_until": continue_sleep_until}
-        slept_min = max(0.0, (now - (s.started_at or now)) / 60)
+        started_at = float(s.started_at if s.started_at is not None else now)
+        slept_min = max(0.0, (now - started_at) / 60)
         was_doze = s.stage == SleepStage.DOZING.value
-        expected_min = max(1.0, ((s.expected_wake_at or now) - (s.started_at or now)) / 60)
+        onset_attempt = was_doze and s.expected_wake_at is not None
+        expected_at = float(s.expected_wake_at if s.expected_wake_at is not None else now)
+        expected_min = max(1.0, (expected_at - started_at) / 60)
         over = 0.0 if was_doze else slept_min - expected_min
         overtime = max(0, int(over))
         style = wake_style if wake_style in ("slow", "startled") else "slow"
@@ -773,13 +962,25 @@ class LifeEngine:
             "wake_style": style})
         if len(self.state.sleep_log) > 120:
             del self.state.sleep_log[:-120]
-        # 按睡眠时长与质量恢复；上限9小时，睡过头只轻微扣分（软模拟，不是医学公式）。
-        recovery = 0.10 * min(9.0, slept_min / 60.0) * max(0.0, float(s.quality))
-        energy_delta = round(recovery - 0.0005 * max(0.0, over), 3)
-        self.state.energy = _clamp(self.state.energy + energy_delta)
+        # 恢复已在 sleep_progress/这里按已过时间入账；醒来只扣睡过头的轻微惩罚。
+        over_min = max(0.0, over)
+        # Sleep inertia / oversleep discomfort: bounded so a missed wake can't zero energy.
+        penalty = min(0.15, 0.0005 * over_min) if penalize else 0.0
+        mood_penalty = 0.0
+        if penalty > 0:
+            self.state.energy = _clamp(float(self.state.energy) - penalty)
+            if over_min >= 30:
+                mood_penalty = min(0.08, 0.00005 * over_min)
+                before = float(self.state.mood)
+                self.state.mood = _clamp(before - mood_penalty)
+                record_mood_delta(self.state, now, before, "oversleep",
+                                  "睡过头：睡眠惯性、头昏不舒服")
+        energy_delta = round(settled_delta - penalty, 3)
         self.state.sleep = SleepState(stage=SleepStage.AWAKE.value, quality=s.quality)
         self.state.phase = "awake"
         self.state.last_wake_at = now
+        if onset_attempt:
+            self.state.sleep_failures = min(5, int(self.state.sleep_failures or 0) + 1)
         bump_hormones(self.state, {"melatonin": -0.20})
         label = "突然惊醒" if style == "startled" else "缓慢醒来"
         self._event(now, "wake", f"{label}（睡了约{int(slept_min)}分钟，超时{overtime}分钟）",
@@ -787,7 +988,22 @@ class LifeEngine:
                     wake_style=style)
         return {"woke": True, "slept_minutes": int(slept_min),
                 "overtime_minutes": overtime, "energy_delta": round(energy_delta, 3),
-                "wake_style": style}
+                "wake_style": style, "oversleep_energy_penalty": round(penalty, 4),
+                "oversleep_mood_penalty": round(mood_penalty, 4)}
+
+    def maybe_auto_wake(self, now: float, grace_seconds: float = 1800.0) -> dict[str, Any]:
+        """If wake prompt was ignored, auto-wake after a 30-minute grace (snooze extends)."""
+        s = self.state.sleep
+        if s.stage == SleepStage.AWAKE.value or s.expected_wake_at is None:
+            return {}
+        expected = float(s.expected_wake_at)
+        if now < expected + grace_seconds:
+            return {}
+        out = self.wake_up(now, wake_style="slow", penalize=True)
+        out["auto_woke"] = True
+        self._event(now, "auto_wake", "超过预计醒来时间仍未回应醒来提示；状态已自动醒来",
+                    overdue_seconds=int(now - expected))
+        return out
 
     def tick(self, now: float) -> dict[str, Any]:
         """只产生到期提示；是否继续睡/起床由模型决定。"""

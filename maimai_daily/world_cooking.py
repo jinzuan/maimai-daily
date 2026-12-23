@@ -13,6 +13,13 @@ class WorldCookingMixin:
     COOKING_GLOBAL_RATE = 0.0025
     COOKING_GLOBAL_CAP = 0.08
 
+    def _cook_odor(self, amount: float, note: str) -> None:
+        from maimai_daily.world_environment import add_odor
+        sid = (self.data.get("current_location") or {}).get("location_id") or ""
+        env = ((self.data.get("scenes") or {}).get(sid) or {}).get("environment")
+        if isinstance(env, dict):
+            add_odor(env, amount, note)
+
     def cooking_proficiency(self, recipe_id: str) -> dict[str, Any]:
         """每道菜自己的熟练度 + 总做菜次数给所有菜的小加成（不回写单菜值）。"""
         skills = self.data.setdefault("cooking_recipe_skills", {})
@@ -98,6 +105,7 @@ class WorldCookingMixin:
             jobs[recipe_id] = job
             wear_tools(self, job["tools"], "cook", now)
             job["dirty_ware"] = dirty_tools(self, job["tools"], "cookware", now)
+            self._cook_odor(0.18, "热锅和食材的香味")
             return {"state": "started", "job": copy.deepcopy(job), "received": consumed,
                     "recipe": copy.deepcopy(recipe), "base_minutes": base_minutes,
                     "minutes": minutes, "tool_types": tool_types,
@@ -127,6 +135,7 @@ class WorldCookingMixin:
         counts = self.data.setdefault("cooking_counts", {})
         counts[recipe_id] = int(counts.get(recipe_id, 0)) + 1
         jobs.pop(recipe_id, None)
+        self._cook_odor(0.4, "饭菜香")
         after = self.cooking_proficiency(recipe_id)
         return {"state": "done", "food": self.food_view(dish, now),
                 "recipe": copy.deepcopy(recipe), "quality": quality,
@@ -229,6 +238,9 @@ class WorldCookingMixin:
         for step in steps:
             if step.get("tool") and step["tool"] not in tool_types:
                 tool_types.append(step["tool"])
+        if not tool_types:
+            # 没写步骤/工具的即兴菜也默认要厨房基础设施，避免空要求绕过场景约束。
+            tool_types = ["prep", "stove"]
         tool_check = select_tools(self, tool_types)
         if not tool_check.get("ok"):
             return {"state": "missing_tools", "name": name,
@@ -259,6 +271,7 @@ class WorldCookingMixin:
         self.data["improv_job"] = job
         wear_tools(self, job["tools"], "cook", now)
         job["dirty_ware"] = dirty_tools(self, job["tools"], "cookware", now)
+        self._cook_odor(0.18, "热锅和食材的香味")
         return {"state": "started", "name": name, "job": copy.deepcopy(job),
                 "received": consumed, "minutes": minutes,
                 "analysis_saved": bool(analysis),

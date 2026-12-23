@@ -10,9 +10,18 @@ from maimai_daily.world_utils import ID_RE, _text, _validate_attrs
 from maimai_daily.world_pricing import quote_price
 
 
-_INCOME_KINDS = {"sold", "refund", "scholarship", "salary", "wage", "prize", "allowance", "grant"}
+_INCOME_KINDS = {"sold", "refund", "scholarship", "salary", "wage", "prize", "allowance",
+                 "grant", "stock_sold"}
 _EXPENSE_KINDS = {"bought", "rented", "order_placed", "service_paid", "dryer_fee",
-                  "food_bought", "medical_exam", "ate"}
+                  "food_bought", "medical_exam", "ate", "facility_fee", "stock_bought"}
+_LEDGER_LABELS = {
+    "facility_fee": "电费", "facility_consumable": "日用消耗", "ate": "吃饭",
+    "food_bought": "买吃的", "bought": "购物", "order_placed": "网购",
+    "service_paid": "服务费", "dryer_fee": "烘干", "medical_exam": "看病",
+    "income_allowance": "生活费收入", "income_activity": "活动收入",
+    "income_scholarship": "奖学金", "income_salary": "工资", "sold": "卖东西",
+    "stock_bought": "股票买入", "stock_sold": "股票卖出",
+}
 
 
 def _ledger_flow(entry: dict[str, Any]) -> tuple[str, float]:
@@ -116,6 +125,20 @@ class WorldEconomyMixin:
         cash = ("，现金 %.2f" % out["money"]) if "money" in out else ""
         out["content"] = ("最近 %d 条流水：收入 %.2f、支出 %.2f%s。"
                           % (out["count"], out["income"], out["expense"], cash))
+        if by_kind.get("income_allowance"):
+            note = next((str(e.get("note") or "") for e in reversed(rows)
+                         if e.get("kind") == "income_allowance" and e.get("note")), "")
+            out["content"] += " 生活费收入 %.2f%s。" % (
+                float(by_kind["income_allowance"].get("income") or 0.0),
+                ("（%s）" % note) if note else "")
+        exp_bits = []
+        for kind, bucket in by_kind.items():
+            amount = float(bucket.get("expense") or 0.0)
+            if amount > 0:
+                exp_bits.append("%s %.2f（%d笔）" % (
+                    _LEDGER_LABELS.get(kind, kind), amount, int(bucket.get("count") or 0)))
+        if exp_bits:
+            out["content"] += " 支出构成：" + "、".join(exp_bits[:8]) + "。"
         return out
 
     def scene_services(self) -> list[dict[str, Any]]:
@@ -250,7 +273,7 @@ class WorldEconomyMixin:
     def shop_items(self, query: str = "", now: float | None = None) -> list[dict[str, Any]]:
         sid = self.data["current_location"].get("location_id") or ""
         scene = self.data["scenes"].get(sid)
-        if scene is None or scene.get("kind") != "shop":
+        if scene is None or scene.get("kind") not in ("shop", "food_street"):
             raise ValueError("not_in_shop")
         q = _text(query, 60).lower()
         out = []
@@ -264,7 +287,8 @@ class WorldEconomyMixin:
                     price = self.data["catalog"].get(item.get("type"), {}).get("price_estimate", 0)
                 row = {"id": item.get("id"), "name": name, "type": item.get("type", "item"),
                        "price": float(price or 0), "stock": int(item.get("qty", 1)),
-                       "container_id": cid}
+                       "container_id": cid,
+                       "food_id": (item.get("attrs") or {}).get("food_id")}
                 quote = quote_price(self, str(item.get("type") or item.get("id") or "item"),
                                     float(price or 0), float(now if now is not None else time.time()),
                                     stock=int(item.get("qty", 1)))
@@ -278,7 +302,7 @@ class WorldEconomyMixin:
     def shop_take(self, item_id: str, qty: int = 1) -> dict[str, Any]:
         sid = self.data["current_location"].get("location_id") or ""
         scene = self.data["scenes"].get(sid)
-        if scene is None or scene.get("kind") != "shop":
+        if scene is None or scene.get("kind") not in ("shop", "food_street"):
             raise ValueError("not_in_shop")
         qty = max(1, int(qty))
         for obj in scene.get("objects", {}).values():

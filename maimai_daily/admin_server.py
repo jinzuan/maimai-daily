@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import hashlib
+import ipaddress
 import json
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,15 +14,36 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
 from maimai_daily.world import WorldStore
+from maimai_daily.sync_lock import STATE_LOCK
 from maimai_daily.observation_tables import build_observation_tables
 from maimai_daily.metric_history import HISTORY_NAME, chart_history
 from maimai_daily.observer_ui import OBSERVER_HTML, admin_dashboard_html
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.world_map import map_data
+from maimai_daily.lifeprivacy import visible_life_status
 
 
 OBSERVER_PATHS = ("/observer", "/observer/", "/api/observer/snapshot",
-                  "/api/observer/metrics-history")
+                  "/api/observer/metrics-history", "/api/v1/status")
+
+
+def _norm_ip(value: str) -> str:
+    raw = str(value or "").strip()
+    try:
+        parsed = ipaddress.ip_address(raw)
+        if getattr(parsed, "ipv4_mapped", None) is not None:
+            return str(parsed.ipv4_mapped)
+        return str(parsed)
+    except ValueError:
+        return raw
+
+
+def _manifest_version() -> str:
+    try:
+        path = Path(__file__).resolve().parent.parent / "_manifest.json"
+        return str(json.loads(path.read_text(encoding="utf-8")).get("version") or "unknown")
+    except (OSError, ValueError, TypeError):
+        return "unknown"
 
 
 def _scene_details(store: WorldStore) -> dict[str, dict[str, Any]]:
@@ -127,10 +149,11 @@ class AdminServer:
         self.observer_public = bool(observer_public)
         self._set_observer_public = set_observer_public
         self._metrics_history_provider = metrics_history_provider
-        self.observer_block_ips = {str(x).strip() for x in (observer_block_ips or [])
+        self.observer_block_ips = {_norm_ip(x) for x in (observer_block_ips or [])
                                    if str(x).strip()}
         self.observer_host_key = str(observer_host_key or "")
         self._events: list[dict[str, Any]] = []
+        self._maintenance_idem: dict[str, tuple[str, Any]] = {}
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -196,14 +219,20 @@ class _AdminHandler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     def _authorized(self) -> bool:
+        token = str(getattr(self.admin, "_token", "") or "")
+        if not token:
+            return False
         given = self.headers.get("Authorization", "")
-        return hmac.compare_digest(given, "Bearer " + self.admin._token)
+        return hmac.compare_digest(given.encode("utf-8"), ("Bearer " + token).encode("utf-8"))
 
     def _ai_role(self) -> str:
         given = self.headers.get("Authorization", "")
-        if hmac.compare_digest(given, "Bearer " + self.admin._token):
+        token = str(getattr(self.admin, "_token", "") or "")
+        if token and hmac.compare_digest(given.encode("utf-8"),
+                                         ("Bearer " + token).encode("utf-8")):
             return "admin"
-        if self.admin._ai_token and hmac.compare_digest(given, "Bearer " + self.admin._ai_token):
+        if self.admin._ai_token and hmac.compare_digest(
+                given.encode("utf-8"), ("Bearer " + self.admin._ai_token).encode("utf-8")):
             return "ai"
         return ""
 
@@ -225,25 +254,27 @@ class _AdminHandler(BaseHTTPRequestHandler):
         return False
 
     def _observer_client_ip(self) -> str:
-        return ((self.headers.get("X-Real-IP") or "").strip()
-                or (self.client_address[0] if self.client_address else ""))
+        peer = (self.client_address[0] if self.client_address else "")
+        if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return _norm_ip((self.headers.get("X-Real-IP") or "").strip() or peer)
+        return _norm_ip(peer)
 
     def _observer_gate(self, path: str) -> bool:
         """Return True after sending an unlock redirect / fake-stop redirect."""
         key = self.admin.observer_host_key
         if key:
             given = (parse_qs(urlparse(self.path).query).get("host_key") or [""])[0]
-            if given and hmac.compare_digest(given, key):
+            if given and hmac.compare_digest(given.encode("utf-8"), key.encode("utf-8")):
                 cookie = ("maimai_daily_host=" + self._host_cookie_value()
                           + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
                 self._send(303, b"", "text/plain; charset=utf-8",
                            {"Location": path, "Set-Cookie": cookie})
                 return True
-            if (self._observer_client_ip() in self.admin.observer_block_ips
-                    and not self._host_cookie_ok() and not self._authorized()):
-                self._send(302, b"", "text/plain; charset=utf-8",
-                           {"Location": "/observer-stopped.html"})
-                return True
+        if (self._observer_client_ip() in self.admin.observer_block_ips
+                and not self._host_cookie_ok() and not self._authorized()):
+            self._send(302, b"", "text/plain; charset=utf-8",
+                       {"Location": "/observer-stopped.html"})
+            return True
         return False
 
     def _body(self) -> bytes:
@@ -279,6 +310,32 @@ class _AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._json(200, {"ok": True})
             return
+        if path == "/api/v1/status":
+            if self._observer_gate(path):
+                return
+            query = parse_qs(urlparse(self.path).query)
+            if str((query.get("version") or ["1"])[0]) not in ("1", ""):
+                self._json(400, {"error": "unsupported_api_version"})
+                return
+            if not (self._authorized() or self._observer_allowed()):
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                with STATE_LOCK:
+                    snap = self.admin._snapshot()
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                self._json(500, {"error": "snapshot_failed"})
+                return
+            world = snap.get("world") or {}
+            self._json(200, {
+                "api_version": 1, "readonly": True,
+                "plugin_version": _manifest_version(),
+                "generated_at": snap.get("generated_at"),
+                "status": visible_life_status(snap.get("status") or {}),
+                "world": {"name": world.get("name"), "exposure": world.get("exposure"),
+                          "ambient_temp_c": world.get("ambient_temp_c"),
+                          "environment": world.get("environment") or {}}})
+            return
         if path in OBSERVER_PATHS and self._observer_gate(path):
             return
         if path in ("/observer", "/observer/"):
@@ -293,7 +350,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
                 self._json(401, {"error": "observer_private"})
                 return
             try:
-                payload = self.admin._snapshot()
+                with STATE_LOCK:
+                    payload = self.admin._snapshot()
             except (OSError, ValueError, TypeError, KeyError, RuntimeError):
                 self._json(500, {"error": "snapshot_failed"})
                 return
@@ -310,7 +368,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
                 self._json(401, {"error": "unauthorized"})
                 return
             try:
-                payload = self.admin._snapshot()
+                with STATE_LOCK:
+                    payload = self.admin._snapshot()
             except (OSError, ValueError, TypeError, KeyError, RuntimeError):
                 self._json(500, {"error": "snapshot_failed"})
                 return
@@ -325,7 +384,8 @@ class _AdminHandler(BaseHTTPRequestHandler):
                 self._json(200, {"role": role, "lines": self.admin._events[-50:]})
                 return
             try:
-                snap = self.admin._snapshot()
+                with STATE_LOCK:
+                    snap = self.admin._snapshot()
             except (OSError, ValueError, TypeError, KeyError, RuntimeError):
                 self._json(500, {"error": "snapshot_failed"})
                 return
@@ -407,7 +467,28 @@ class _AdminHandler(BaseHTTPRequestHandler):
                 payload = data.get("payload") or {}
                 if not isinstance(payload, dict):
                     raise ValueError("bad_payload")
-                result = self.admin._maintenance(op, payload)
+                request_id = str(data.get("request_id") or "").strip()[:120]
+                idem_key = change_hash = ""
+                if request_id:
+                    idem_key = hashlib.sha256(request_id.encode("utf-8")).hexdigest()[:40]
+                    change_hash = hashlib.sha256(json.dumps(
+                        {"op": op, "payload": payload}, sort_keys=True,
+                        ensure_ascii=False).encode("utf-8")).hexdigest()[:40]
+                    old = self.admin._maintenance_idem.get(idem_key)
+                    if old is not None:
+                        if old[0] != change_hash:
+                            self._json(409, {"error": "idempotency_conflict"})
+                            return
+                        self._json(200, {"ok": True, "role": role, "result": old[1],
+                                         "replayed": True})
+                        return
+                with STATE_LOCK:
+                    result = self.admin._maintenance(op, payload)
+                if idem_key:
+                    self.admin._maintenance_idem[idem_key] = (change_hash, result)
+                    if len(self.admin._maintenance_idem) > 100:
+                        self.admin._maintenance_idem.pop(next(iter(
+                            self.admin._maintenance_idem)))
             except (ValueError, TypeError, KeyError) as exc:
                 self._json(400, {"error": str(exc)})
                 return
@@ -434,16 +515,18 @@ class _AdminHandler(BaseHTTPRequestHandler):
             data = json.loads(raw.decode("utf-8") or "{}")
             if not isinstance(data, dict):
                 raise ValueError("bad_json_body")
-            if path == "/api/config/preview":
-                result = cc.preview(data.get("changes") or {})
-            elif path == "/api/config/apply":
-                result = cc.apply(data.get("changes") or {},
-                                  str(data.get("reason") or ""))
-            elif path == "/api/config/undo":
-                result = cc.undo(data.get("seq"))
-            else:
-                self._json(404, {"error": "not_found"})
-                return
+            with STATE_LOCK:
+                if path == "/api/config/preview":
+                    result = cc.preview(data.get("changes") or {})
+                elif path == "/api/config/apply":
+                    result = cc.apply(data.get("changes") or {},
+                                      str(data.get("reason") or ""),
+                                      request_id=str(data.get("request_id") or ""))
+                elif path == "/api/config/undo":
+                    result = cc.undo(data.get("seq"))
+                else:
+                    self._json(404, {"error": "not_found"})
+                    return
             self._json(200, result)
         except (ValueError, TypeError, KeyError) as exc:
             self._json(400, {"error": str(exc)})

@@ -254,3 +254,5 @@ class WorldSensesMixin:
         advance_chores(self, now)
         from maimai_daily.world_pricing import advance_prices
         advance_prices(self, now)
+        from maimai_daily.world_stock import advance_stock_market
+        advance_stock_market(self, now)

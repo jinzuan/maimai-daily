@@ -29,6 +29,10 @@ GROUP_FIELDS = {
                  "h_adrenaline", "h_endorphin"),
     "brain": ("brain_prefrontal", "brain_limbic", "brain_reward", "brain_memory",
               "brain_visual", "brain_language"),
+    "environment": ("env_freshness", "env_odor", "env_co2_load", "env_temp_load"),
+    "thermo": ("env_core_temp_c", "env_air_speed_mps", "env_ach_effective",
+               "env_window_open", "env_outdoor_temp_c", "env_outdoor_wind_kmh",
+               "env_temp_c", "env_humidity"),
 }
 CHART_FIELDS = GROUP_FIELDS["core"][:6]
 
@@ -41,7 +45,7 @@ def _num(value: Any) -> float | None:
     return round(f, 4) if math.isfinite(f) else None
 
 
-def snapshot(state: Any, now: float) -> dict[str, Any]:
+def snapshot(state: Any, now: float, env: dict[str, Any] | None = None) -> dict[str, Any]:
     sleep = getattr(state, "sleep", None)
     activity = getattr(state, "activity", None)
     rec: dict[str, Any] = {"ts": float(now), "date": str(getattr(state, "date", "") or ""),
@@ -56,6 +60,27 @@ def snapshot(state: Any, now: float) -> dict[str, Any]:
         rec["h_" + name] = _num(h.get(name)) if isinstance(h, dict) else None
     for name in BRAIN_FIELDS:
         rec["brain_" + name] = _num(b.get(name)) if isinstance(b, dict) else None
+    if isinstance(env, dict):
+        indoor = env.get("indoor") if isinstance(env.get("indoor"), dict) else env
+        for key, source in (("env_temp_c", "temp_c"), ("env_humidity", "humidity"),
+                            ("env_co2_ppm", "co2_ppm"), ("env_pm25_ug_m3", "pm25_ug_m3")):
+            rec[key] = _num(indoor.get(source))
+        fresh = env.get("freshness")
+        if fresh is None:
+            from maimai_daily.world_environment import air_freshness
+            fresh = air_freshness(indoor)
+        rec["env_freshness"] = _num(fresh)
+        rec["env_odor"] = _num(env.get("odor"))
+        rec["env_heat_w"] = _num(env.get("heat_w"))
+        if rec.get("env_co2_ppm") is not None:
+            rec["env_co2_load"] = _num(max(0.0, min(1.0, (rec["env_co2_ppm"] - 420.0) / 1600.0)))
+        if rec.get("env_temp_c") is not None:
+            rec["env_temp_load"] = _num(max(0.0, min(1.0, abs(rec["env_temp_c"] - 23.0) / 10.0)))
+        for key in ("air_speed_mps", "ach_effective", "window_open",
+                    "outdoor_temp_c", "outdoor_wind_kmh"):
+            rec["env_" + key] = _num(indoor.get(key))
+    ad = getattr(state, "env_adaptation", None)
+    rec["env_core_temp_c"] = _num(ad.get("core_temp_c")) if isinstance(ad, dict) else None
     return rec
 
 
@@ -92,10 +117,11 @@ def prune_history(path: str | Path, now: float, keep_days: float = 14.0) -> int:
 
 
 def append_sample(path: str | Path, state: Any, now: float, *,
-                  keep_days: float = 14.0, max_bytes: int = 2_000_000) -> dict[str, Any]:
+                  keep_days: float = 14.0, max_bytes: int = 2_000_000,
+                  env: dict[str, Any] | None = None) -> dict[str, Any]:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    rec = snapshot(state, now)
+    rec = snapshot(state, now, env=env)
     with p.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n")
     try:

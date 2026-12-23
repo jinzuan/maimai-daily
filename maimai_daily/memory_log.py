@@ -26,12 +26,17 @@ class MemoryLedger:
         }
         for k in ("days", "indexes", "majors", "public_days", "year_indexes", "longterm_indexes"):
             self.data.setdefault(k, {} if k in ("days", "public_days") else [])
+        self.data.setdefault("schema_version", 1)
         self.today = now_date or date.today().isoformat()
         self.budgets: dict[str, int] = {"day": 8400, "month": 7200, "year": 6000, "longterm": 3000, "public": 6000}
 
     @classmethod
     def load(cls, path: str | Path) -> "MemoryLedger":
-        return cls(json.loads(Path(path).read_text(encoding="utf-8")))
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        version = raw.get("schema_version", 1) if isinstance(raw, dict) else None
+        if type(version) is not int or version != 1:
+            raise ValueError("memory_schema_unsupported")
+        return cls(raw)
 
     def save(self, path: str | Path) -> None:
         p = Path(path)
@@ -300,21 +305,26 @@ class MemoryLedger:
             yi["forgotten"] = round(1.0 - ratio, 3)
         return expired
 
-    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+    def search(self, query: str, limit: int = 5,
+               clarity: float | None = None) -> list[dict[str, Any]]:
         terms = [t.lower() for t in re.split(r"\s+", query.strip()) if t.strip()]
         if not terms:
             return []
+        c = 1.0 if clarity is None else max(0.2, min(1.0, float(clarity)))
+        recent_boost = (1.0 - c) * 0.35
         hits: list[tuple[float, dict[str, Any]]] = []
         for day, e in self.data["days"].items():
             blob = (e["text"] + " " + " ".join(e.get("tags", []))).lower()
             score = sum(blob.count(t) for t in terms)
             if score:
-                hits.append((score + e.get("importance", 0.5) * 0.5 + 1.0, {"type": "day_summary", **e}))
+                hits.append((score + e.get("importance", 0.5) * 0.5 + 1.0 + recent_boost,
+                             {"type": "day_summary", **e}))
         for idx in self.data["indexes"]:
             blob = (idx["text"] + " " + " ".join(idx.get("tags", []))).lower()
             score = sum(blob.count(t) for t in terms)
             if score:
-                hits.append((score * 0.5 + idx.get("importance", 0.5) * 0.3, {"type": "period_index", **idx}))
+                hits.append((score * 0.5 + idx.get("importance", 0.5) * 0.3 + recent_boost * 0.5,
+                             {"type": "period_index", **idx}))
         for idx in self.data.get("year_indexes", []):
             blob = (idx["text"] + " " + " ".join(idx.get("tags", []))).lower()
             score = sum(blob.count(t) for t in terms)
@@ -331,8 +341,9 @@ class MemoryLedger:
             if score:
                 hits.append((score + 2.0, {"type": "major_event", **m}))
         hits.sort(key=lambda x: x[0], reverse=True)
+        effective_limit = int(limit) if c >= 0.999 else max(1, round(int(limit) * (0.5 + 0.5 * c)))
         out = []
-        for _, item in hits[:limit]:
+        for _, item in hits[:effective_limit]:
             self._bump_access(item)
             out.append(item)
         return out

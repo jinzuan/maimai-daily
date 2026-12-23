@@ -1,4 +1,4 @@
-# 怎样进入 MaiBot 插件中心（调研结果；尚未提交）
+# 怎样进入 MaiBot 插件中心（已提交 #2098，valid-ready，等维护者批准）
 
 依据 Mai-with-u/plugin-repo 的 `CONTRIBUTING.md`（2026-12-20 读取）：
 https://github.com/Mai-with-u/plugin-repo/blob/main/CONTRIBUTING.md

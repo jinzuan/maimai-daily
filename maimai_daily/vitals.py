@@ -77,6 +77,12 @@ def heart_rate_bpm(state: Any) -> float:
         bpm += 6.0
     if sleeping:
         bpm -= 8.0
+    core = (getattr(state, "env_adaptation", None) or {}).get("core_temp_c")
+    if core is not None:
+        try:
+            bpm += max(-15.0, min(25.0, (float(core) - 36.6) * 5.0))
+        except (TypeError, ValueError):
+            pass
     caffeine = float((getattr(state, "nutrition_today", {}) or {}).get("caffeine_mg", 0) or 0)
     bpm += min(20.0, caffeine / 200.0 * 8.0)
     return _clamp(bpm, 45.0, 170.0)
@@ -133,6 +139,12 @@ def blood_pressure(state: Any) -> dict[str, int]:
 
 def body_temperature_c(state: Any) -> float:
     """体温软模拟 °C，36.55 基线；参考一般成人约 36.5–37.3，不是体温计。"""
+    core = (getattr(state, "env_adaptation", None) or {}).get("core_temp_c")
+    if core is not None:
+        try:
+            return round(max(25.0, min(42.5, float(core))), 1)
+        except (TypeError, ValueError):
+            pass
     value = 36.55 + 0.2 * _sympathetic(state)
     if getattr(state, "activity", None):
         value += 0.1

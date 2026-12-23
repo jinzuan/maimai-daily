@@ -259,6 +259,55 @@ def attendance_ratio(state: Any, cid: str) -> float:
     return round(float(att.get("attended", 0)) / total, 3) if total else 0.0
 
 
+def mark_missing_attendance(state: Any, now: float, tz: Any = None,
+                            window_minutes: int = 240) -> list[dict[str, Any]]:
+    """过点0–4h且无session的今日slot自动记missed；已attend/skip的slot不覆盖。"""
+    cp = ensure_course_state(state)
+    dt = local_dt(now, tz)
+    day, weekday = dt.strftime("%Y-%m-%d"), dt.weekday()
+    minute = dt.hour * 60 + dt.minute
+    seen = {str(s.get("slot_key")) for s in cp["sessions"] if isinstance(s, dict)}
+    out: list[dict[str, Any]] = []
+    for ob in getattr(state, "obligations", []) or []:
+        if not isinstance(ob, dict) or not ob.get("enabled", True):
+            continue
+        start, end = str(ob.get("term_start") or ""), str(ob.get("term_end") or "")
+        if (start and day < start) or (end and day > end):
+            continue
+        for idx, slot in enumerate(ob.get("slots") or []):
+            if int(slot.get("weekday", -1)) != weekday:
+                continue
+            try:
+                begin, finish = parse_clock(slot.get("start")), parse_clock(slot.get("end"))
+            except (TypeError, ValueError):
+                continue
+            if not (finish <= minute < finish + max(1, int(window_minutes))):
+                continue
+            key = f"{ob.get('id')}:{day}:{idx}"
+            if key in seen:
+                continue
+            track = _track_key(ob)
+            att = cp["attendance"].setdefault(track, {"attended": 0, "missed": 0, "skipped": 0})
+            att["missed"] = int(att.get("missed", 0)) + 1
+            session = {"id": f"ses_{len(cp['sessions']) + 1}", "slot_key": key,
+                       "date": day, "course_id": str(ob.get("course_id") or ""),
+                       "obligation_id": ob.get("id"), "slot_index": idx,
+                       "slot": f"{slot.get('start')}-{slot.get('end')}",
+                       "status": "missed", "mode": "auto_miss",
+                       "minutes": float(finish - begin), "note": "过点未记录，自动记缺勤",
+                       "ts": now}
+            cp["sessions"].append(session)
+            seen.add(key)
+            out.append({"slot_key": key, "name": ob.get("name", ""),
+                        "slot": session["slot"], "attendance": dict(att)})
+    if out:
+        trim_progress_logs(cp)
+        for row in out:
+            state.events.append({"ts": now, "kind": "attendance_auto_miss",
+                                 "text": f"过点未记录，自动记缺勤：{row['name']} {row['slot']}"})
+    return out
+
+
 def review_lesson(state: Any, course_id: str, minutes: float, now: float,
                   node_id: str = "", attention: float = 0.8, tz: Any = None) -> dict[str, Any]:
     """补课/复习：只涨 mastery，不補 attendance；只取弱项队列首项，带预算。"""

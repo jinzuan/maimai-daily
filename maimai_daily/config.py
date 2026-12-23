@@ -71,6 +71,8 @@ class WorldConfig:
     enabled: bool = False
     auto_expand: bool = False
     social_enabled: bool = False
+    npc_mode: str = "encounter"
+    npc_daily_auto_simulations: int = 2
     weather_enabled: bool = False
     weather_place: str = "北京"
     weather_latitude: float = 39.9042
@@ -78,14 +80,33 @@ class WorldConfig:
     weather_cache_minutes: int = 30
     chore_jitter_ratio: float = 0.10
     chore_instant: bool = False
+    facility_fee_enabled: bool = True
 
 
 @dataclass
 class AutonomyConfig:
     idle_nudge_minutes: int = 90
-    max_idle_nudges_per_day: int = 4
+    max_idle_nudges_per_day: int = 0
     quiet_start_hour: int = 23
     quiet_end_hour: int = 8
+    share_nudge_enabled: bool = True
+    share_nudge_min_urge: float = 0.55
+    share_nudge_cooldown_minutes: int = 90
+    share_qzone_enabled: bool = False
+    share_qzone_min_urge: float = 0.45
+    share_qzone_cooldown_minutes: int = 360
+    share_qzone_max_per_day: int = 0
+    share_qzone_remote_dedupe: bool = True
+    share_group_id: str = ""
+    group_share_daily_min: int = 2
+    group_share_daily_max: int = 5
+    group_share_cooldown_minutes: int = 1
+    group_share_floor_hour: int = 20
+    outreach_nudge_enabled: bool = True
+    outreach_daily_per_target: int = 1
+    outreach_nudge_interval_minutes: int = 180
+    outreach_max_nudges_per_day: int = 2
+    outreach_cooldown_minutes: int = 60
 
 
 @dataclass
@@ -118,12 +139,24 @@ class HealthConfig:
     profile_sex: str = ""
     profile_age: int = 0
     cycle_min_age: int = 15
+    aging_enabled: bool = False
+    chronic_enabled: bool = False
 
 
 @dataclass
 class ProviderConfig:
     enabled: bool = False
     enabled_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class QzoneImageConfig:
+    enabled: bool = False
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
+    size: str = "1024x1024"
+    timeout_seconds: int = 90
 
 
 @dataclass
@@ -141,11 +174,16 @@ class DailyConfig:
     admin: AdminConfig = field(default_factory=AdminConfig)
     health: HealthConfig = field(default_factory=HealthConfig)
     providers: ProviderConfig = field(default_factory=ProviderConfig)
+    qzone_image: QzoneImageConfig = field(default_factory=QzoneImageConfig)
 
     def validate(self) -> None:
         self.llm.validate()
         if self.self_service.max_disk_mb <= 0 or self.self_service.max_runtime_seconds <= 0:
             raise ValueError("self_service 资源上限必须为正数")
+        if str(self.world.npc_mode or "encounter").lower() not in ("off", "encounter", "advanced"):
+            raise ValueError("world.npc_mode 只能是 off/encounter/advanced")
+        if not 0 <= int(self.world.npc_daily_auto_simulations) <= 24:
+            raise ValueError("world.npc_daily_auto_simulations 需在 0..24")
 
     def plugin_permitted(self, plugin_id: str) -> bool:
         if plugin_id in self.access.plugin_blacklist:
@@ -173,5 +211,6 @@ def load_config(path: str | Path) -> DailyConfig:
         admin=pick("admin", AdminConfig),
         health=pick("health", HealthConfig),
         providers=pick("providers", ProviderConfig),
+        qzone_image=pick("qzone_image", QzoneImageConfig),
     )
     return cfg
