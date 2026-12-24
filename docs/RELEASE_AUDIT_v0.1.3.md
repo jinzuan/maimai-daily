@@ -28,3 +28,9 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 - 分享提醒自适应 share_reminder_pace：0条/24h没发→45分、门槛−.15、扣.05；1条→90分基准；2条→180分/门槛+.08；3+→270分/门槛+.15；24h内发过算1。
 - 生蛋/生肉 taste 改生腥（不再“蛋香嫩滑”）、raw mood_gain 0；life_food missing_ingredient/not_enough_food 加 hint。
 - 559 tests OK；公开树重新生成同版本0.1.3 zip（重打 tag/Release 资产，尚未被插件中心收录）。
+
+
+## 同日续补（仍 v0.1.3 / 内部900.84.8）
+
+- 睡前窗：褪黑素目标21–23→0.50，circadian_sleep_window 21:00起night，bedtime_due 21–23且每小时≤1次轻提醒（文案非强制）。原21–22实际melatonin仅0.057、sleepiness64–67；改后21点困意越过“很困”线更早。
+- 562 tests OK（+3 sleep window tests）。

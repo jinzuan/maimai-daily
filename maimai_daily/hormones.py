@@ -137,7 +137,8 @@ def hormone_drift(state: Any, now: float, dt: float, asleep: bool) -> None:
         "serotonin": 0.24 + 0.22 * mood + 0.16 * (1 - stress) + 0.10 * awake
                      + (0.06 if satiety >= 0.6 else 0.0) - (0.05 if health < 0.4 else 0.0),
         "oxytocin": 0.22 + 0.28 * social + 0.12 * (1 - stress) + 0.08 * mood,
-        "melatonin": 0.68 if asleep else (0.52 if hour >= 23 or hour < 6 else 0.30 if hour < 8 else 0.05),
+        "melatonin": 0.68 if asleep else (0.52 if hour >= 23 or hour < 6 else
+                                          0.50 if hour >= 21 else 0.30 if hour < 8 else 0.05),
         "ghrelin": 0.12 + 0.55 * max(0.0, 1.0 - satiety) + (0.08 if not asleep else 0.0)
                    + 0.05 * short,
         "leptin": 0.14 + 0.45 * min(1.0, satiety) + 0.20 * body_fat

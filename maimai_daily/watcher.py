@@ -476,7 +476,7 @@ class DailyWatcherMixin:
                                           delivered_hints):
         """22–24点醒着催准备睡；睡过预订时间每30min再提醒，避免一睡一天。"""
         awake = st.sleep.stage == "awake"
-        hints["bedtime_due"] = bool(awake and 22 <= hour < 24)
+        hints["bedtime_due"] = bool(awake and 21 <= hour < 23)
         if hints.get("wake_due"):
             overdue = now - float(st.sleep.expected_wake_at or now)
             repeated = (overdue >= 1800 and now - float(
@@ -490,14 +490,17 @@ class DailyWatcherMixin:
                 if delivered:
                     delivered_hints.add("wake_due")
                     self._last_wake_nudge_at = now
-        if hints.get("bedtime_due") and not last.get("bedtime_due"):
+        if (hints.get("bedtime_due") and (not last.get("bedtime_due")
+                or now - float(getattr(self, "_last_bedtime_nudge_at", 0.0) or 0.0) >= 3600)):
             delivered = await self._proactive_due(
-                "现在已经到晚上休息的点了。先收尾手头的事并准备睡觉：洗漱、定好闹钟、"
-                "把灯调暗，别再开新的活动或刷太久手机。用 life_sleep(action='start', "
-                "minutes=480) 睡到明早7点左右（可以按需要调整）。不用向群里报告。",
+                "现在（21–23 点）是适合自然入睡的窗口，你困意上来了吗？先收尾手头的事："
+                "洗漱、定好闹钟、把灯调暗，别再开新的活动或刷太久手机。想睡就用 "
+                "life_sleep(action='start', minutes=480) 睡到明早7点左右；想熬夜也完全由你决定。"
+                "不用向群里报告。",
                 "daily life bedtime")
             if delivered:
                 delivered_hints.add("bedtime_due")
+                self._last_bedtime_nudge_at = now
 
     async def _maybe_hunger_rescue(self, svc, now: float, st) -> None:
         """饱腹见底且无其他节拍时，用既有proactive路径提示她重试吃；30分钟冷却。"""

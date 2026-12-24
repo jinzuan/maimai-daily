@@ -123,7 +123,7 @@ def circadian_sleep_window(now: float) -> str:
     """本地小时的入睡窗口：夜晚/午后小睡较易，上午/傍晚清醒维持区较难。"""
     dt = local_dt(float(now))
     hour = dt.hour + dt.minute / 60.0
-    if hour >= 22.0 or hour < 2.0:
+    if hour >= 21.0 or hour < 2.0:
         return "night"
     if hour < 6.0:
         return "late_night"
