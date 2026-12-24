@@ -161,9 +161,6 @@ class DailyWatcherMixin:
         try:
             if str(getattr(getattr(st, "sleep", None), "stage", "awake")) != "awake":
                 return
-            if is_quiet_hour(hour, int(self.config.autonomy.quiet_start_hour),
-                             int(self.config.autonomy.quiet_end_hour)):
-                return
             events = self._due_world_events(now)
             seen = set(getattr(self, "_last_world_due_keys", set()) or set())
             fresh = [e for e in events if e["key"] not in seen][:5]
@@ -315,9 +312,6 @@ class DailyWatcherMixin:
     async def _maybe_commitment_followups(self, svc, now: float, hour: int, st) -> None:
         """到点的“等会儿再接着说”约定：提醒一次，不替她发言。"""
         if st.sleep.stage != "awake":
-            return
-        acfg = self.config.autonomy
-        if is_quiet_hour(hour, int(acfg.quiet_start_hour), int(acfg.quiet_end_hour)):
             return
         due = due_commitment_followups(st, now)[:5]
         if not due:
@@ -507,10 +501,10 @@ class DailyWatcherMixin:
         if now - float(getattr(self, "_last_hunger_rescue_at", 0.0)) < 1800:
             return
         delivered = await self._proactive_due(
-            "你从早上起一直没吃上东西，饱腹已经空到0了。之前life_food的id写法没写清楚，"
-            "现在已修好：先 life_food action=list，每行会显示 food_1 这种id；然后 "
-            "action=eat payload={\"id\":\"food_1\",\"amount\":1}；或 action=cook "
-            "payload={\"recipe_id\":\"tomato_egg_stirfry\"} 做番茄炒蛋。现在就去吃，别再空着。",
+            "你饱腹已经空到0了，先吃上东西。先 life_food action=list："
+            "有待取外卖/食堂会在 pending_purchase 和列表里显示——若已到点，直接用同 def_id/qty/via 的 "
+            "action=buy payload 领取，别再重复下单。没有待取就按库存 food_1 的 id "
+            "action=eat payload={\"id\":\"food_1\",\"amount\":1}，或去厨房做点东西。现在就去吃，别再空着。",
             "daily life hunger_rescue")
         if delivered:
             self._last_hunger_rescue_at = now

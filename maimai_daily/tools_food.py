@@ -139,6 +139,38 @@ def _missing_tools_hint(store: Any, missing: list[str], now: float) -> str:
             "附近没有齐这些厨具的地方；先买或找同类型物件再做。" + takeout)
 
 
+def _pending_food_purchase_view(store: Any, now: float) -> dict[str, Any] | None:
+    """待取外卖/食堂订单：list 也要看见（到点没提醒时更容易漏）。"""
+    p = store.data.get("food_purchase")
+    if not isinstance(p, dict):
+        return None
+    ready_at = float(p.get("ready_at", 0) or 0)
+    ready = now >= ready_at
+    remaining = 0 if ready else max(1, int((ready_at - now + 59) // 60))
+    claim = {"def_id": p.get("def_id"), "qty": int(p.get("qty", 1) or 1),
+             "via": p.get("via", "")}
+    return {"def_id": p.get("def_id"), "qty": claim["qty"], "via": claim["via"],
+            "name": p.get("name", p.get("def_id", "食物")), "ready_at": ready_at,
+            "ready": ready, "remaining_minutes": remaining, "claim_payload": claim}
+
+
+def _food_list_result(store: Any, now: float, temp: float, humidity: float) -> dict[str, Any]:
+    rows = store.food_list(now, temp, humidity)
+    text = ("、".join(f"{x['id']} {x['name']} {x['remaining']}{x['unit']}" for x in rows)
+            or "食物柜是空的。")
+    pending = _pending_food_purchase_view(store, now)
+    if pending:
+        via = "外卖" if pending["via"] == "takeout" else "食堂"
+        if pending["ready"]:
+            payload = json.dumps(pending["claim_payload"], ensure_ascii=False)
+            tip = f"待取{via}：{pending['name']} {pending['qty']}份已到点，用 action=buy payload={payload} 领取。"
+        else:
+            tip = f"在途{via}：{pending['name']} {pending['qty']}份，约{pending['remaining_minutes']}分钟后到。"
+        text = ((text + "；") if rows else "") + tip
+    return {"success": True, "description": "ok", "content": text, "foods": rows,
+            "pending_purchase": pending}
+
+
 class FoodToolsMixin:
     def _food_env(self, store: WorldStore, now: float) -> tuple[float, float]:
         try:
@@ -182,10 +214,7 @@ class FoodToolsMixin:
             return {"success": True, "description": "ok",
                     "content": text or "今天还没有营养记录。", **info}
         if a == "list":
-            rows = store.food_list(now, temp, humidity)
-            text = ("、".join(f"{x['id']} {x['name']} {x['remaining']}{x['unit']}" for x in rows)
-                    or "食物柜是空的。")
-            return {"success": True, "description": "ok", "content": text, "foods": rows}
+            return _food_list_result(store, now, temp, humidity)
         if a == "inspect":
             info = store.food_inspect(str(data.get("id") or ""), now, temp, humidity)
             notes = food_sensory_text(info)
@@ -491,7 +520,9 @@ class FoodToolsMixin:
                               "cook payload={'recipe_id':'tomato_egg_stirfry'}；即兴新菜必须 action='improvise'，"
                               "payload={'name':'番茄炒蛋','ingredients':[{'food_id':'tomato','amount':2},"
                               "{'food_id':'egg','amount':2}],'minutes':10}。"
-                              "不要自编recipe_id，也不要把菜名当id；list结果每行会显示id。"
+                              "不要自编recipe_id，也不要把菜名当id；list结果每行会显示id；"
+                              "pending_purchase 显示待取外卖/食堂单的到点/剩余分钟和 claim_payload"
+                              "（同 payload 用 action=buy 领取）。"
                               "模型先 define_food 定义食物（口味/偏好/包装/保质期/开封后变质小时/单位包装量）；"
                               "define_recipe 定义配料→成品的配方；buy 需 via=canteen（在食堂 dining 场景）"
                               "或 via=takeout（外卖有等待）；到点后再用同 payload 领。cook 需 "

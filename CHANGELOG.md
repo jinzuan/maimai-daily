@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25 — 外卖待取可见 + 观测站运行状态
+
+- **外卖待取**：`life_food list` 现在带 `pending_purchase`（待取/在途，剩余分钟、`claim_payload`）和内容提示；不再像不存在一样。领取用同样的 `def_id/qty/via` 调 `action=buy`。
+- **到点提醒不被安静时段吞**：`food_purchase/cook/improvise/order/...` 等世界到点事件、约定 follow-up 在安静时段仍会送达（睡着仍不叫）；社交/分享/idle 的 quiet 规则保留。
+- **观测站运行状态**：`snapshot.runtime` + observer 顶部状态条显示 QQ/NapCat 心跳（online/good/age；超时/离线提示）、近30分钟 API 余额/402 错误、warning/error 计数。
+- 修复背景：12-24 23:06 外卖到点提醒被 quiet 门拦，待取鸡蛋没出现在 list，01:19前番茄吃光、satiety 近0。上线后01:50她收到提醒并领到2份鸡蛋，satiety 回到0.2。
+- 556 tests OK（+3 runtime_health，+1 takeout）。
+
 ## [0.1.2] - 2026-12-23 — 从 0.1.1 到 0.1.2
 
 公开 0.1.2 = 内部 900.84.5 的脱敏快照（上一公开版 0.1.1 = 900.36.1）。v0.1.1 tag/release 不改写。

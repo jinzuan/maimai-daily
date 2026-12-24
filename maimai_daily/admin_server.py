@@ -21,6 +21,7 @@ from maimai_daily.observer_ui import OBSERVER_HTML, admin_dashboard_html
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.world_map import map_data
 from maimai_daily.lifeprivacy import visible_life_status
+from maimai_daily.runtime_health import runtime_health_report
 
 
 OBSERVER_PATHS = ("/observer", "/observer/", "/api/observer/snapshot",
@@ -76,7 +77,8 @@ def _scene_details(store: WorldStore) -> dict[str, dict[str, Any]]:
 
 
 def build_dashboard(svc: Any, store: WorldStore, now: float, month: int,
-                    hour: int, timezone: str = "") -> dict[str, Any]:
+                    hour: int, timezone: str = "",
+                    data_dir: str | Path | None = None) -> dict[str, Any]:
     status = svc.status()
     world = store.snapshot(now, month, hour, svc.engine.state)
     scenes = []
@@ -115,16 +117,22 @@ def build_dashboard(svc: Any, store: WorldStore, now: float, month: int,
     except (OSError, ValueError, TypeError):
         metrics_history = {"available": False, "hours": 24, "count": 0,
                            "fields": [], "samples": [], "latest": {}}
-    return {"generated_at": now, "timezone": timezone, "status": status,
+    dash = {"generated_at": now, "timezone": timezone, "status": status,
             "world": world, "scenes": scenes, "scene_details": _scene_details(store),
             "inventory": inventory, "health": store.health_summary(),
-             "medical": store.medical_summary(now), "recent_notes": notes,
+            "medical": store.medical_summary(now), "recent_notes": notes,
             "feelings": feelings, "sensory": world.get("sensory") or {},
             "map": map_data(store, current_id),
             "metrics_history": metrics_history,
             "tables": build_observation_tables(store, world, now,
                                                 money=float(money) if money is not None else None,
                                                 state=state, timezone=timezone)}
+    if data_dir is not None:
+        try:
+            dash["runtime"] = runtime_health_report(data_dir, now)
+        except (OSError, ValueError, TypeError, KeyError):
+            dash["runtime"] = {"state": "unknown", "alerts": [], "checked_at": now}
+    return dash
 
 
 class AdminServer:

@@ -148,6 +148,7 @@ WORLD_GUIDE = """【世界构建者指南】
   100–110% 有点撑(×1.10/−.02)，>110% 难受(×1.20/−.06/阻挡)；status.satiety_buff 可看。
 
 - 食物：life_food(action,payload) — define_food/define_recipe/buy/open/seal/take/cook/eat/list/inspect；
+  list 的 pending_purchase 显示待取外卖/食堂：是否到点、剩几分钟、claim_payload 同 payload 用 action=buy 领取。
   包装有剩余量、过期日期（只是标签）、开封后变化；eat 有味道/偏好/包装反馈并加饱腹感。
 - 所有食物（未开封、包装、自己做的菜）都有真实腐败过程；随存放位置温度/湿度和开封/封存状态演化。
   麦麦看不到 spoil_level/spoiled 的数字判定，只能 inspect 的看/闻/摸线索或 taste 尝；包装上的

@@ -1,0 +1,23 @@
+# v0.1.3 补丁审计（2026-12-25）
+
+v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状态。来源内部 900.84.6 的脱敏快照；v0.1.2 tag/release 保留不改。
+
+## 修了什么
+
+- 12-24 23:06 `food_purchase`（鸡蛋×2，via=takeout）到点，但 `_nudge_due_world_timers` 在 quiet 时段直接 return，提醒被压到早8点；`life_food list` 只列库存、不含 pending purchase，她以为没得吃，01:19把番茄吃完、satiety 0.008。
+- `_nudge_due_world_timers` / `_maybe_commitment_followups` 去掉 quiet 门：她自己的到点事件/约定，醒着就提醒；睡着仍不叫。share/outreach/idle 等社交类 quiet 保持。
+- `life_food list` 的 `pending_purchase`（ready/remaining_minutes/claim_payload）+ content；`world_guide`、工具描述同步提示。hunger_rescue 文案改成先看 list/待取外卖。
+- 新增 `runtime_health.py`：读取 MaiBot `logs/app_*.jsonl` 尾部，解析 NapCat 心跳 online/good/age（QQ掉线/心跳超时告警）、近30分钟余额/402 报错和 warn/error 计数，接进 `snapshot.runtime` 与 observer 顶部状态条。只输出固定文案和计数，不暴露日志原文。
+- 同类审计：枚举了所有 `is_quiet_hour` 调用；除 world due 与 commitment followup 两处到点事项外，其余是社交/分享/idle/summary 的故意静音。核对 due_hints（wake/activity/bedtime/next_thought）均不带 quiet 错杀。
+
+## 验证
+
+- 全量 **556 tests OK**；新增 `test_v0846_takeout.py`、`test_v0846_runtime_health.py`，并更新 due_timers / followup quiet 断言（now 到点穿透 quiet，sleep 仍静音）。
+- 900.84.6 live：01:49:20 loaded=27；01:49:50 补发过期鸡蛋提醒；01:50:07 list 显示“待取外卖：鸡蛋2份已到点”；01:50:16 成功“取到了2份鸡蛋”；01:51 satiety 0.2。
+- runtime_health 实测：QQ online（心跳9.7s）；近30min余额错误0、warnings10、errors0；snapshot.runtime 已接。2026-12-23 20:13-20:52 的 embedding 402 已不在30min窗口内（需自行核对余额）。
+- 公开树 compileall/链接/脱敏扫描同 v0.1.2；无 tests、无私生活费、无内部地址。
+
+## 已知
+
+- QQ/余额依赖日志：若主程序日志路径不同，运行状态会显示 unknown（可用 MAIBOT_LOG_DIR 环境变量指定日志目录）。
+- quiet 改变只作用于有明确到点记录的事项，未放宽社交类提醒。

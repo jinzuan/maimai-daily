@@ -244,7 +244,9 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
 <small>MAIMAI · LIVE OBSERVATORY</small></div></div></div>
 <div class="topright"><span class="live"><i></i>LIVE</span>
 <span id="updated">连接中…</span></div></header>
-<main id="app"><section id="hero" class="hero loading">正在读取她的此刻…</section>
+<main id="app">
+<section id="runtimebar" class="card span12"></section>
+<section id="hero" class="hero loading">正在读取她的此刻…</section>
 <section id="nowline" class="card nowline span12"></section>
 <section id="feelings" class="card span12 feelings-card"></section>
 <section id="map" class="card span12 map-card"></section>
@@ -906,8 +908,24 @@ align-items:baseline;margin-top:7px;font-size:12px;color:#5d7560}
     return head+controls+svg+'<div class="tagrow">'+legend+'</div><div class="fineprint">'+
       span+'；0–1 软模拟量（睡眠质量/激素/脑区亦同），不是体检结果。</div>';
   }
+  function renderRuntime(rt){
+    var el=document.getElementById('runtimebar');if(!el)return;
+    if(!rt||rt.state==='unknown'){el.innerHTML='<div class="fineprint">运行状态：暂时读不到 MaiBot 日志（未知）。</div>';return;}
+    var q=rt.qq||{},a=rt.alerts||[];
+    var qs=q.state==='online'?'QQ 心跳正常':q.state==='stale'?'QQ 心跳超时':q.state==='offline'?'QQ 离线':'QQ 未知';
+    var tone=a.length?'#b45309':'#15803d';
+    var html='<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+      '<b style="color:'+tone+'">● 运行状态'+(a.length?' · '+esc(a.length)+' 个告警':' · 正常')+'</b>'+
+      '<span>'+esc(qs)+(q.age_seconds!=null?' · '+Math.round(Number(q.age_seconds))+'秒前':'')+'</span>'+
+      '<span>近'+esc(rt.window_minutes||30)+'分钟 warning '+esc(rt.warnings||0)+' / error '+esc(rt.errors||0)+'</span>'+
+      ((rt.balance||{}).error?'<span style="color:#b91c1c">● 模型 API 余额不足</span>':'')+'</div>';
+    for(var i=0;i<a.length;i++){var x=a[i]||{},c=x.severity==='critical'?'#b91c1c':'#b45309';
+      html+='<div style="margin-top:6px;color:'+c+'"><b>'+esc(x.title)+'</b> · '+esc(x.detail)+'</div>';}
+    el.innerHTML=html;
+  }
   function render(d){
     hero.className='hero';hero.innerHTML=renderHero(d);nowline.innerHTML=renderNow(d);
+    renderRuntime(d.runtime);
     feelingsCard.innerHTML=renderFeelings(d);
     mapCard.innerHTML=renderMap(d);
     heartCard.innerHTML=renderHeart(d);cards.innerHTML=renderCards(d);setEcg((d.status||{}).vitals||{});

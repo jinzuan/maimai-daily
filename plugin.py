@@ -276,7 +276,7 @@ class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixi
             now_dt = datetime.now(self._timezone())
             store = WorldStore(self._data_dir() / "world_state.json", now)
             return build_dashboard(svc, store, now, now_dt.month, now_dt.hour,
-                                   str(self._timezone()))
+                                   str(self._timezone()), self._data_dir())
 
         try:
             ai_token = cfg.ai_token if getattr(cfg, "ai_enabled", False) else ""
