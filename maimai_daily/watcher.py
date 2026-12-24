@@ -11,7 +11,7 @@ import time
 from maimai_daily.schedule import (activity_auto_close_due, due_hints, idle_nudge_due,
     summary_nudge_due, memory_cleanup_due, share_nudge_due, is_quiet_hour,
     share_event_candidate, group_share_count_today, due_commitment_followups,
-    outreach_eligible)
+    outreach_eligible, share_reminder_pace)
 from maimai_daily.courses import due_obligations
 from maimai_daily.lessons import mark_missing_attendance
 from maimai_daily.world import WorldStore
@@ -263,9 +263,15 @@ class DailyWatcherMixin:
             threshold = 0.0
         elif q_on:
             threshold = min(threshold, q_min)
+        pace = share_reminder_pace(
+            st, now, today,
+            cooldown_minutes=int(getattr(acfg, "share_nudge_cooldown_minutes", 90)),
+            threshold=threshold)
+        if event is None:
+            threshold = float(pace["threshold"])
         if not share_nudge_due(
                 st, now, hour, threshold=threshold,
-                cooldown_minutes=int(getattr(acfg, "share_nudge_cooldown_minutes", 90)),
+                cooldown_minutes=int(pace["cooldown_minutes"]),
                 quiet_start_hour=int(acfg.quiet_start_hour),
                 quiet_end_hour=int(acfg.quiet_end_hour)):
             return
@@ -275,7 +281,7 @@ class DailyWatcherMixin:
             "daily life share_nudge")
         if delivered:
             st.last_share_nudge_at = now
-            st.share_urge = max(0.0, round(float(st.share_urge) - 0.15, 3))
+            st.share_urge = max(0.0, round(float(st.share_urge) - float(pace["urge_cost"]), 3))
             if event is not None:
                 event["nudged_at"] = now
                 st.last_share_event = event

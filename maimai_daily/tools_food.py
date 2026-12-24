@@ -448,9 +448,12 @@ class FoodToolsMixin:
         gain = float(info["satiety_gain"])
         bad = bool(info.get("bad"))
         quality = info.get("food", {}).get("cook_quality")
+        raw_risk = _raw_food_risk(definition, quality)
         mood_gain = 0.02
         if quality is not None and not bad:
             mood_gain = round(0.02 + max(0.0, float(quality) - 0.5) * 0.06, 3)
+        if raw_risk:
+            mood_gain = 0.0
         r = svc.eat(info["food"]["name"], gain, 0.0,
                     mood_gain=0.0 if bad else mood_gain)
         svc.record_food_nutrition(info.get("nutrition") or {},
@@ -478,6 +481,10 @@ class FoodToolsMixin:
         mark_mouth_dirty(store, now)
         store.save()
         taste = _taste_text(info)
+        if raw_risk == "egg":
+            taste = "蛋清滑溜溜的，蛋液带一股生腥味，没有熟蛋的香味"
+        elif raw_risk == "meat":
+            taste = "生肉发黏，有股生腥味，难以下咽"
         content = (f"吃了{info['food']['name']}（{info['amount']}{info['food'].get('unit', '份')}）："
                    f"{taste}；偏好 {info['preference']}；饱腹感 +{gain}。")
         if quality is not None:
@@ -500,7 +507,6 @@ class FoodToolsMixin:
                 content += " 用一次性碗筷盛着吃的，吃完碗筷丢掉了，不用洗。"
         elif mode == "reusable":
             content += f" 吃完的{table_label or '碗筷'}还脏着，要记得洗。"
-        raw_risk = _raw_food_risk(definition, quality)
         if raw_risk == "egg":
             content += " ⚠️这是生鸡蛋：能吃，但有沙门氏菌风险，不建议生吃，最好做熟。"
         elif raw_risk == "meat":
@@ -586,4 +592,14 @@ class FoodToolsMixin:
                     "hint": "list 的 foods[].id（如 food_1）给 eat；cook 用 recipe_id（recipes的id），"
                             "即兴新菜要用 action=improvise，ingredients的food_id用 food_defs id（tomato/egg）。"}
         except (ValueError, TypeError) as exc:
-            return {"success": False, "description": "food_error", "error": str(exc)}
+            msg = str(exc)
+            if msg == "missing_ingredient":
+                return {"success": False, "description": "food_error", "error": msg,
+                        "hint": "食材不够或没买到：先 life_food action=list 看库存/待取外卖；"
+                                "缺的用 action=buy payload={\"def_id\":\"…\",\"qty\":1,\"via\":\"takeout\"} 买，"
+                                "或换一道现有食材能做的 recipe。"}
+            if msg == "not_enough_food":
+                return {"success": False, "description": "food_error", "error": msg,
+                        "hint": "要吃的量超过剩余：先 life_food action=list 看 remaining，"
+                                "把 payload.amount 改小或不填 amount 按一份吃。"}
+            return {"success": False, "description": "food_error", "error": msg}

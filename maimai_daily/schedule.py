@@ -211,6 +211,32 @@ def group_share_count_today(state: LifeState, today: str) -> int:
     return int(state.group_share_count or 0) if state.group_share_day == today else 0
 
 
+def share_reminder_pace(state: LifeState, now: float, today: str, *,
+                        cooldown_minutes: int = 90,
+                        threshold: float = 0.45) -> dict[str, float]:
+    """发得多→少提醒；没发/发得少→多提醒（以今日+近24h成功分享为信号）。"""
+    q = (int(state.share_qzone_count or 0)
+         if state.share_qzone_day == today else 0)
+    g = group_share_count_today(state, today)
+    count = q + g
+    if count <= 0 and max(float(state.last_share_qzone_at or 0),
+                          float(state.last_group_share_at or 0)) >= now - 86400:
+        count = 1
+    base = max(30, int(cooldown_minutes))
+    th = min(1.0, max(0.0, float(threshold)))
+    if count <= 0:
+        return {"cooldown_minutes": max(30, base // 2),
+                "threshold": max(0.25, round(th - 0.15, 3)),
+                "urge_cost": 0.05}
+    if count == 1:
+        return {"cooldown_minutes": base, "threshold": th, "urge_cost": 0.15}
+    if count == 2:
+        return {"cooldown_minutes": base * 2,
+                "threshold": min(1.0, round(th + 0.08, 3)), "urge_cost": 0.15}
+    return {"cooldown_minutes": base * 3,
+            "threshold": min(1.0, round(th + 0.15, 3)), "urge_cost": 0.15}
+
+
 def due_commitment_followups(state: LifeState, now: float) -> list[tuple[int, Any]]:
     """到期且还没提醒过的 follow-up（index, Commitment）。"""
     out: list[tuple[int, Any]] = []
