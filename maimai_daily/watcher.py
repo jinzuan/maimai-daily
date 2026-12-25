@@ -26,6 +26,27 @@ HINT_KEYS = ("wake_due", "activity_overrun", "next_thought_due", "bedtime_due")
 SHARE_EVENT_MAX_AGE = 12 * 3600
 
 
+def scene_dwell_seconds(state, scene_name: str, now: float) -> float | None:
+    """从 world_enter 事件串回推连续停留；重复 enter 同场景不重置。"""
+    if not scene_name:
+        return None
+    entry_ts = None
+    for e in reversed(getattr(state, "events", None) or []):
+        if not isinstance(e, dict) or e.get("kind") != "world_enter":
+            continue
+        try:
+            ts = float(e.get("ts") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if ts > now:
+            continue
+        if scene_name in str(e.get("text") or ""):
+            entry_ts = ts
+        elif entry_ts is not None:
+            break
+    return max(0.0, now - entry_ts) if entry_ts is not None else None
+
+
 def build_share_nudge(state, now: float, *, qzone_enabled: bool = False,
                       qzone_min_urge: float = 0.55, group_count: int | None = None,
                       group_min: int = 2, group_max: int = 5) -> str:
@@ -519,6 +540,32 @@ class DailyWatcherMixin:
             self._last_hunger_rescue_at = now
             logger.warning("hunger rescue delivered satiety=%.2f", float(st.satiety))
 
+    async def _maybe_bathroom_stay_nudge(self, svc, now: float, st) -> None:
+        """清醒且连续在卫生间待≥45分钟：每小时最多轻提醒一次（不强制）。"""
+        if st.sleep.stage != "awake":
+            return
+        try:
+            store = WorldStore(self._data_dir() / "world_state.json", now)
+            loc = (store.data.get("current_location") or {}).get("location_id") or ""
+        except (OSError, ValueError, TypeError, KeyError):
+            return
+        if loc != "bathroom":
+            self._last_bathroom_stay_nudge_at = 0.0
+            return
+        name = str(((store.data.get("scenes") or {}).get("bathroom") or {}).get("name") or "共用卫生间")
+        stay = scene_dwell_seconds(st, name, now)
+        if stay is None or stay < 45 * 60:
+            return
+        if now - float(getattr(self, "_last_bathroom_stay_nudge_at", 0.0) or 0.0) < 3600:
+            return
+        delivered = await self._proactive_due(
+            f"你从约 {int(stay // 60)} 分钟前起就一直待在{name}。如果已经没事了，可以离开回 home："
+            "life_world action=enter scene_id=home（步行约1分钟，到点再 enter 一次）。"
+            "如果还拉肚子或不舒服，记得补水，必要时 life_medical 看诊。不用向群里报告。",
+            "daily life bathroom_stay")
+        if delivered:
+            self._last_bathroom_stay_nudge_at = now
+
     async def _watch_loop(self) -> None:
         """纯代码计时器；只在到期且状态发生跳变时投递一次主动唤醒。"""
         dedupe_path, last, persisted = self._watch_dedupe_load()
@@ -594,7 +641,7 @@ class DailyWatcherMixin:
                 await self._maybe_group_share_floor(svc, now, hour, st, today)
                 await self._maybe_commitment_followups(svc, now, hour, st)
                 await self._maybe_outreach_nudge(svc, now, hour, st, today)
-                await self._maybe_sleep_catchup(svc, now, st)
+                await self._maybe_sleep_catchup(svc, now, st); await self._maybe_bathroom_stay_nudge(svc, now, st)
                 if st.life_nudge_day != today:
                     st.life_nudge_day = today
                     st.life_nudge_count = 0

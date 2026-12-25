@@ -34,3 +34,9 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 
 - 睡前窗：褪黑素目标21–23→0.50，circadian_sleep_window 21:00起night，bedtime_due 21–23且每小时≤1次轻提醒（文案非强制）。原21–22实际melatonin仅0.057、sleepiness64–67；改后21点困意越过“很困”线更早。
 - 562 tests OK（+3 sleep window tests）。
+
+
+## 同日再补（仍 v0.1.3 / 内部900.84.9）
+
+- 12-25 04:02–14:34 在共用卫生间10.5h：腹泻3次、打盹3轮，期间未尝试离开；13:46被群友问后才在14:33去试 enter home。
+- 新增 scene_dwell_seconds + _maybe_bathroom_stay_nudge：awake 且 bathroom≥45min 每小时最多轻提醒1次；睡着不发、不强制。564 tests OK。
