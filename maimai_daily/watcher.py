@@ -17,6 +17,7 @@ from maimai_daily.lessons import mark_missing_attendance
 from maimai_daily.world import WorldStore
 from maimai_daily.feelings import describe_feelings
 from maimai_daily.world_due import due_events
+from maimai_daily.sleep_system import DOZE_ENERGY
 from maimai_daily.timeutil import owner_tz
 from maimai_daily.mc_activity import read_mc_session_signal, sync_minecraft_activity
 
@@ -551,9 +552,22 @@ class DailyWatcherMixin:
             return
         if loc != "bathroom":
             self._last_bathroom_stay_nudge_at = 0.0
+            self._last_bathroom_sleep_guard_at = 0.0
             return
         name = str(((store.data.get("scenes") or {}).get("bathroom") or {}).get("name") or "共用卫生间")
         stay = scene_dwell_seconds(st, name, now)
+        if float(st.energy) <= DOZE_ENERGY:
+            if now - float(getattr(self, "_last_bathroom_sleep_guard_at", 0.0) or 0.0) < 1800:
+                return
+            delivered = await self._proactive_due(
+                f"你现在困得直打盹，但人还在{name}，别在这儿睡下。先回家："
+                "life_world action=enter scene_id=home（步行约1分钟，到点再 enter 一次），"
+                "到家后再用 life_sleep(action='start', minutes=480) 好好睡。"
+                "还没到非睡不可的话也可以先坐一会缓一缓；别睡厕所。",
+                "daily life bathroom_sleep_guard")
+            if delivered:
+                self._last_bathroom_sleep_guard_at = now
+            return
         if stay is None or stay < 45 * 60:
             return
         if now - float(getattr(self, "_last_bathroom_stay_nudge_at", 0.0) or 0.0) < 3600:
@@ -565,6 +579,14 @@ class DailyWatcherMixin:
             "daily life bathroom_stay")
         if delivered:
             self._last_bathroom_stay_nudge_at = now
+
+    def _in_bathroom(self, now: float) -> bool:
+        try:
+            store = WorldStore(self._data_dir() / "world_state.json", now)
+            return (str((store.data.get("current_location") or {}).get("location_id") or "")
+                    == "bathroom")
+        except (OSError, ValueError, TypeError, KeyError):
+            return False
 
     async def _watch_loop(self) -> None:
         """纯代码计时器；只在到期且状态发生跳变时投递一次主动唤醒。"""
@@ -586,7 +608,7 @@ class DailyWatcherMixin:
                     await self._proactive_due(
                         "半夜冷得有点发抖，被冻醒了。先看看窗、暖气和被子：关窗/加衣/开暖气，"
                         "暖和一点再决定要不要继续睡；别把细节发群。", "daily life cold_wake")
-                self._log_sleep_progress(svc.sleep_progress())
+                self._log_sleep_progress(svc.sleep_progress(allow_auto_doze=not self._in_bathroom(now)))
                 activity_progress = svc.settle_activity_progress()
                 if activity_progress:
                     logger.debug("activity progress settled: %s", activity_progress)

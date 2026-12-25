@@ -11,6 +11,7 @@
 - **生蛋味觉**：生鸡蛋/生肉 taste 改为生腥反馈，不再沿用熟食的“蛋香嫩滑”；raw 吃 mood 加成0。**工具可用性**：life_food 缺食材/超量给中文 hint（先 list/买/改小 amount）。559 tests OK。
 - **21–23点入睡窗**：褪黑素target 21–23提至.50（原23才升），circadian夜窗21起，bedtime_due 21–23每小时≤1次软提醒；不强制、硬打盹线不改。562 tests OK。
 - **卫生间久留提醒**：awake且连续待在 bathroom≥45min→每小时最多1次轻提醒；用 world_enter 事件串回推、重复 enter 同场景不重置；睡着不发、不强制。564 tests OK。
+- **卫生间禁止自动打盹**：bathroom 时 `sleep_progress(allow_auto_doze=False)`；低能量(≤.26)先提醒回home再睡，30min冷却；修复18:34 doze→18:44滑睡到02:44绕过45min提醒。566 tests OK。
 
 ## [0.1.2] - 2026-12-23 — 从 0.1.1 到 0.1.2
 

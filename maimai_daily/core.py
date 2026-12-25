@@ -864,7 +864,8 @@ class LifeEngine:
         s.last_recovery_at = float(now)
         return round(delta, 6)
 
-    def sleep_progress(self, now: float, rng: random.Random | None = None) -> dict[str, Any]:
+    def sleep_progress(self, now: float, rng: random.Random | None = None,
+                       allow_auto_doze: bool = True) -> dict[str, Any]:
         """时间流逝时推进睡眠：打盹→睡着、夜睡/午休周期、REM 偶发梦。"""
         out: dict[str, Any] = {}
         rng = rng or random
@@ -874,7 +875,7 @@ class LifeEngine:
             if settled_energy > 0:
                 out["energy_delta"] = round(settled_energy, 4)
         if s.stage == SleepStage.AWAKE.value:
-            if self._auto_doze_due(now) and self.start_doze(now):
+            if allow_auto_doze and self._auto_doze_due(now) and self.start_doze(now):
                 out["doze_started"] = True
             return out
         if s.stage == SleepStage.DOZING.value:

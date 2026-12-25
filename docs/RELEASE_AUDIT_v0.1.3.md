@@ -40,3 +40,9 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 
 - 12-25 04:02–14:34 在共用卫生间10.5h：腹泻3次、打盹3轮，期间未尝试离开；13:46被群友问后才在14:33去试 enter home。
 - 新增 scene_dwell_seconds + _maybe_bathroom_stay_nudge：awake 且 bathroom≥45min 每小时最多轻提醒1次；睡着不发、不强制。564 tests OK。
+
+
+## 再补（仍 v0.1.3 / 内部900.84.10）
+
+- 900.84.9只提醒awake≥45min，没赶上18:34 doze→18:44 sleep；她在厕所睡到02:44。根因：_auto_doze_due不看地点。
+- 现在 bathroom 禁用自动doze（sleep_progress allow_auto_doze=False），低能量≤.26 先提醒回家再life_sleep（30min冷却）；566 tests。

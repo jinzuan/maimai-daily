@@ -190,9 +190,10 @@ class DailyService:
             self.save()
         return did
 
-    def sleep_progress(self) -> dict[str, Any]:
+    def sleep_progress(self, allow_auto_doze: bool = True) -> dict[str, Any]:
         """由 watcher 每 30s 调用：推进睡眠周期 / 打盹 / 偶发梦。"""
-        r = self.engine.sleep_progress(self.clock(), rng=random)
+        r = self.engine.sleep_progress(self.clock(), rng=random,
+                                       allow_auto_doze=allow_auto_doze)
         auto = self.engine.maybe_auto_wake(self.clock())
         if auto:
             r = {**r, **auto}
@@ -231,6 +232,7 @@ class DailyService:
         """时间漂移（≥10 分钟才结算一次，通知/展示由调用方决定）。"""
         if is_dead(self.dir):
             return None
+        self._maybe_living_allowance(self.clock())
         from .needs import apply_time_drift
         changed = apply_time_drift(self.engine.state, self.clock(), scene_effects)
         if changed is not None and self.engine.state.urge_wake:
@@ -251,6 +253,24 @@ class DailyService:
             except (OSError, ValueError, TypeError):
                 pass
         return changed
+
+    def _maybe_living_allowance(self, now: float) -> None:
+        path = self.dir / "world_state.json"
+        if not path.exists():
+            return
+        try:
+            from .living_allowance import ensure_monthly_allowance
+            from .world import WorldStore
+            store = WorldStore(path, now)
+            result = ensure_monthly_allowance(store, self.engine.state, now)
+            if result.get("success"):
+                from .living_allowance import ALLOWANCE_EVENT
+                self.engine.add_note(now, ALLOWANCE_EVENT, "allowance")
+            if result.get("success") or result.get("labels_updated"):
+                store.save()
+                self.save()
+        except (OSError, ValueError, TypeError, KeyError):
+            return
 
     def _maybe_cold_wake(self, changed: dict[str, Any]) -> None:
         """睡着时核心体温低到一定程度 → 按概率被冻醒；是否继续睡由她决定。"""
