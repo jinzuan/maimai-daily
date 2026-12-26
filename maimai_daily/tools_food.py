@@ -158,6 +158,11 @@ def _food_list_result(store: Any, now: float, temp: float, humidity: float) -> d
     rows = store.food_list(now, temp, humidity)
     text = ("、".join(f"{x['id']} {x['name']} {x['remaining']}{x['unit']}" for x in rows)
             or "食物柜是空的。")
+    bad = [x for x in rows if x.get("edible") is False or x.get("spoiled")]
+    if bad:
+        text += "；⚠️变质不可吃：" + "、".join(
+            f"{x['id']} {x['name']}（{'；'.join(str(s.get('text', '')) for s in x.get('visible_signs', [])[-2:])}）"
+            for x in bad)
     pending = _pending_food_purchase_view(store, now)
     if pending:
         via = "外卖" if pending["via"] == "takeout" else "食堂"
@@ -522,7 +527,8 @@ class FoodToolsMixin:
     @Tool(
         "life_food",
         brief_description="食物柜/做菜：定义食物配方、买、开封、取量、煮、吃",
-        detailed_description=("【payload必看】list/defs 看 id。eat payload={'id':'food_1','amount':1}；"
+        detailed_description=("【payload必看】list/defs 看 id 和单位。eat payload={'id':'food_1'}（不填 amount 按一份；"
+                              "青菜单位是g，写 amount:1 只吃1克！）；"
                               "cook payload={'recipe_id':'tomato_egg_stirfry'}；即兴新菜必须 action='improvise'，"
                               "payload={'name':'番茄炒蛋','ingredients':[{'food_id':'tomato','amount':2},"
                               "{'food_id':'egg','amount':2}],'minutes':10}。"

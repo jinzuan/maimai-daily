@@ -565,7 +565,8 @@ class LifeToolsMixin(ShareAutonomyToolsMixin):
     @Tool(
         "life_sleep",
         brief_description="睡觉、打盹、醒来或再眯一会儿",
-        detailed_description=("action=start 睡（午休建议 20–40 分钟，白天不填分钟默认 30；夜里默认 480）；action=doze 打个盹（没人管 10 分钟后会睡着）；"
+        detailed_description=("action=start 睡（午休建议 20–40 分钟，白天不填分钟默认 30；夜里默认 480）；"
+                              "action=doze 打个盹（没人管 10 分钟后会睡着）；卫生间不能睡，先回home；"
                               "action=wake 醒来（可能是缓慢醒来或惊醒）；action=snooze 再眯（分钟数默认 30）。睡着时不要主动发消息。"),
         parameters={
             "action": {"type": "string", "required": True, "description": "start / doze / wake / snooze"},
@@ -577,6 +578,15 @@ class LifeToolsMixin(ShareAutonomyToolsMixin):
         svc, err = self._service_or_error()
         if err: return err
         try:
+            if action in ("start", "doze"):
+                try:
+                    wst = WorldStore(self._data_dir() / "world_state.json", time.time())
+                    if str((wst.data.get("current_location") or {}).get("location_id") or "") == "bathroom":
+                        return {"success": False, "description": "not_a_bedroom",
+                                "error": "卫生间不是睡觉的地方。先用 life_world action=enter scene_id=home "
+                                         "回家，到家再 life_sleep；别在厕所睡。"}
+                except (OSError, ValueError, TypeError, KeyError):
+                    pass
             if action == "start":
                 now = time.time()
                 mins = int(minutes) if minutes and minutes > 0 else default_sleep_minutes(now)

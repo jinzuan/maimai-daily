@@ -532,10 +532,13 @@ class DailyWatcherMixin:
         if now - float(getattr(self, "_last_hunger_rescue_at", 0.0)) < 1800:
             return
         delivered = await self._proactive_due(
-            "你饱腹已经空到0了，先吃上东西。先 life_food action=list："
-            "有待取外卖/食堂会在 pending_purchase 和列表里显示——若已到点，直接用同 def_id/qty/via 的 "
-            "action=buy payload 领取，别再重复下单。没有待取就按库存 food_1 的 id "
-            "action=eat payload={\"id\":\"food_1\",\"amount\":1}，或去厨房做点东西。现在就去吃，别再空着。",
+            "你饱腹已经空到0了，先吃上东西，别空着去洗菜做饭。先 life_food action=list："
+            "pending_purchase 里已到点的，用同 def_id/qty/via 的 action=buy payload 领取，别再重复下单。"
+            "库存 edible=true 的熟食/即食先吃：action=eat payload={\"id\":\"food_1\"}（不填 amount 按一份；"
+            "青菜是g，amount:1 只吃1克）。变质/edible=false 的绝对别吃。没有能直接吃的，"
+            "立刻 life_food action=defs 看熟食外卖菜单，再用 action=buy payload="
+            "{\"def_id\":\"beef_noodle\",\"qty\":1,\"via\":\"takeout\"} 点一份能直接吃的"
+            "（牛肉面/番茄炒蛋/黄焖鸡/自热饭）；饿的时候别花时间做菜。",
             "daily life hunger_rescue")
         if delivered:
             self._last_hunger_rescue_at = now

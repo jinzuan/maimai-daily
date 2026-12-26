@@ -46,3 +46,9 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 
 - 900.84.9只提醒awake≥45min，没赶上18:34 doze→18:44 sleep；她在厕所睡到02:44。根因：_auto_doze_due不看地点。
 - 现在 bathroom 禁用自动doze（sleep_progress allow_auto_doze=False），低能量≤.26 先提醒回家再life_sleep（30min冷却）；566 tests。
+
+
+## 再补（仍 v0.1.3 / 内部900.84.11）
+
+- 02:45醒后<30s再life_sleep绕过30s watcher轮询→睡回10:45；现life_sleep start/doze在bathroom被拒。
+- 16:03她吃1g过期小青菜（spoil2.0, edible=false）后food_sickness；先前cook8/improvise4/buy7/defs6因变质食材失败。hunger_rescue/list/amount文案修，568 tests。
