@@ -298,7 +298,7 @@ class DailyWatcherMixin:
                 quiet_end_hour=int(acfg.quiet_end_hour)):
             return
         delivered = await self._proactive_due(
-            build_share_nudge(st, now, qzone_enabled=q_on, qzone_min_urge=q_min,
+            build_share_nudge(st, now, qzone_enabled=q_on, qzone_min_urge=threshold,
                               group_count=g_count, group_min=g_min, group_max=g_max),
             "daily life share_nudge")
         if delivered:

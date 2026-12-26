@@ -226,8 +226,8 @@ def share_reminder_pace(state: LifeState, now: float, today: str, *,
     th = min(1.0, max(0.0, float(threshold)))
     if count <= 0:
         return {"cooldown_minutes": max(30, base // 2),
-                "threshold": max(0.25, round(th - 0.15, 3)),
-                "urge_cost": 0.05}
+                "threshold": max(0.18, round(th - 0.27, 3)),
+                "urge_cost": 0.02}
     if count == 1:
         return {"cooldown_minutes": base, "threshold": th, "urge_cost": 0.15}
     if count == 2:

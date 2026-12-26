@@ -13,6 +13,7 @@
 - **卫生间久留提醒**：awake且连续待在 bathroom≥45min→每小时最多1次轻提醒；用 world_enter 事件串回推、重复 enter 同场景不重置；睡着不发、不强制。564 tests OK。
 - **卫生间禁止自动打盹**：bathroom 时 `sleep_progress(allow_auto_doze=False)`；低能量(≤.26)先提醒回home再睡，30min冷却；修复18:34 doze→18:44滑睡到02:44绕过45min提醒。566 tests OK。
 - **卫生间不能主动睡**：`life_sleep(start/doze)` bathroom拒绝；**饥饿优先现成熟食**、list显式标变质；去 amount:1 误导示例。568 tests OK。
+- **说说提醒门修复**：自适应threshold传入build_share_nudge，不再卡旧q_min .45；没发档.18/45分/扣.02。569 tests OK。
 
 ## [0.1.2] - 2026-12-23 — 从 0.1.1 到 0.1.2
 

@@ -52,3 +52,9 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 
 - 02:45醒后<30s再life_sleep绕过30s watcher轮询→睡回10:45；现life_sleep start/doze在bathroom被拒。
 - 16:03她吃1g过期小青菜（spoil2.0, edible=false）后food_sickness；先前cook8/improvise4/buy7/defs6因变质食材失败。hunger_rescue/list/amount文案修，568 tests。
+
+
+## 再补（仍 v0.1.3 / 内部900.84.12）
+
+- 自适应把门槛降到.30后，build_share_nudge仍用旧q_min .45判断说说入口→12:16提醒没提说说；nudge再-.05→.269<.30卡死。
+- 传实际threshold；没发档门槛.18/45min/扣.02；569 tests。
