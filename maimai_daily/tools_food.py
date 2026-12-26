@@ -86,6 +86,10 @@ def _normalize_food_call(store: Any, a: str, data: dict[str, Any]) -> tuple[str,
             data["recipe_id"] = rid
     elif a == "improvise":
         data["ingredients"] = _normalize_ingredients(store, data.get("ingredients"))
+    elif a == "buy":
+        raw = data.get("def_id") or data.get("food_id") or data.get("id") or data.get("name")
+        if raw:
+            data["def_id"] = _food_def_id(store, raw)
     elif a in ("inspect", "sign", "taste", "open", "seal", "desiccant", "store",
                "unstore", "take", "discard", "eat"):
         raw = data.get("id") or data.get("food_id") or data.get("item_id")
@@ -309,7 +313,10 @@ class FoodToolsMixin:
         def_id = str(data.get("def_id") or "")
         definition = store.data.get("food_defs", {}).get(def_id)
         if definition is None:
-            raise KeyError(def_id)
+            return {"success": False, "description": "not_found",
+                    "error": f"没有这个食物定义：{def_id}",
+                    "hint": "先 life_food action=defs 看菜单；buy 的 def_id 要用菜单里的 id"
+                            "（如 beef_noodle / tomato_egg / rice），不是库存 id（food_16）。"}
         qty = int(data.get("qty") or 1)
         if not 1 <= qty <= 10:
             raise ValueError("bad_qty")
