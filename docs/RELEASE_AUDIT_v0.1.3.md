@@ -68,3 +68,8 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 ## 再补（仍 v0.1.3 / 内部900.84.14）
 
 - 05:01 sleep_catchup提示已发但被买早餐打断，之后不再提；现按wake每小时重提醒，life_sleep_unread成功调用→resolved。573 tests。
+
+
+## 再补（仍 v0.1.3 / 内部900.84.15）
+
+- 11:57 life_sleep_unread 三次空但数据库窗内85条；根因 manifest 漏 message.get_by_time_in_chat capability。补能力+失败可见，574 tests。

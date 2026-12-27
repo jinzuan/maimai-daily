@@ -16,6 +16,7 @@
 - **说说提醒门修复**：自适应threshold传入build_share_nudge，不再卡旧q_min .45；没发档.18/45分/扣.02。569 tests OK。
 - **熟食外卖 def_id 容错**：buy 接受库存id/菜名；未知给defs hint。571 tests OK。
 - **睡眠未读重提醒**：`sleep_review_resolved_at`标记；_maybe_sleep_catchup按wake每小时重提（6h），life_sleep_unread调用后停止。573 tests OK。
+- **睡眠未读 capability**：manifest补 message.get_by_time_in_chat；查询失败显式返回不标已读。574 tests OK。
 
 ## [0.1.2] - 2026-12-23 — 从 0.1.1 到 0.1.2
 

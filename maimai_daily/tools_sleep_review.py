@@ -117,7 +117,12 @@ class SleepReviewToolsMixin:
                 stream_id, start_time=float(start), end_time=float(end), limit=limit,
                 limit_mode=limit_mode, filter_mai=True, filter_command=True)
         except Exception:
+            self._sleep_unread_query_error = "exception"
             logger.warning("sleep unread query failed", exc_info=True)
+            return None
+        if isinstance(result, dict) and result.get("success") is False:
+            self._sleep_unread_query_error = str(result.get("error") or "capability_error")[:200]
+            logger.warning("sleep unread query rejected: %s", self._sleep_unread_query_error)
             return None
         return _extract_messages(result)
 
@@ -134,6 +139,7 @@ class SleepReviewToolsMixin:
             return [], 0.0, 0.0
         targets = [str(x).strip() for x in (getattr(self.config.targets, "stream_ids", None) or [])
                    if str(x).strip()]
+        self._sleep_unread_query_error = ""
         key = (round(start, 3), round(end, 3), tuple(targets))
         cache = getattr(self, "_sleep_unread_cache", None)
         if isinstance(cache, dict) and cache.get("key") == key:
@@ -206,12 +212,16 @@ class SleepReviewToolsMixin:
         if svc.engine.state.sleep.stage != "awake":
             return {"success": False, "description": "sleeping",
                     "error": "还在睡着，不能看；醒来再说。"}
+        rows, sleep_start, sleep_end = await self._sleep_unread_messages(svc.engine.state)
+        _qerr = str(getattr(self, "_sleep_unread_query_error", "") or "")
+        if not rows and _qerr:
+            return {"success": False, "description": "sleep_unread_query_failed",
+                    "error": f"睡眠未读暂时读不到：{_qerr[:120]}"}
         _st = svc.engine.state
         _wake = float(_st.last_wake_at or 0.0)
         if _wake > float(getattr(_st, "sleep_review_resolved_at", 0.0) or 0.0):
             _st.sleep_review_resolved_at = _wake
             svc.save()
-        rows, sleep_start, sleep_end = await self._sleep_unread_messages(svc.engine.state)
         if not rows:
             return {"success": True, "description": "sleep_unread_empty",
                     "content": "上一段睡眠里没有可读的群消息。"}

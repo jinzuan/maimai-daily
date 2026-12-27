@@ -1,19 +1,17 @@
 {
   "manifest_version": 2,
-  "id": "github.jinzuan.maimai-daily",
-  "version": "0.1.3",
+  "id": "suda.daily-life",
+  "version": "900.84.15",
   "name": "麦麦琐事 | Maimai Daily",
-  "description": "本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily 给麦麦补一条连续生活线的实验性 MaiBot 插件：生活、世界、环境、课程、营养、经济与观察窗。由 DSH 生成，人工仅做了部分测试。 v0.1.2：睡眠与环境、有限食物库存、卫生与厨房门禁、QQ空间说说/配图、热平衡与风场、PersonaProfile/Provider 扩展、可靠性修复。 v0.1.3：外卖待取进列表、到点提醒不被安静时段吞、观测站运行状态(QQ心跳/余额402)。 分享提醒自适应/生蛋味觉/食物错误hint。 21–23点睡眠窗/褪黑素提前。 卫生间久留轻提醒。 卫生间禁auto-doze/低能量回家睡。 卫生间拒life_sleep/饥饿先即食熟食/list标变质/em。 说说提醒用实际门槛/没发更勤。 buy def_id别名。 醒后睡眠未读重提醒/已看标记。",
+  "description": "本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily 麦麦琐事的连续生活线：生活/世界/环境设施、整学期课程、收入、观察；v0.30 加 vm_power 小电脑开关机、超时活动自动收尾、介绍页粒子交互与作者标注（后三位AI）；私有灰度未长测。 v0.31：游戏截图发群(game_shot，默认10分钟后撤回删图)、观察窗对酸球来源屏蔽。 v0.32：Minecraft 会话与生活线 activity 自动同步，watcher 提醒去重跨 runtime 重载持久化。 v0.33.1：尿便耦合阈值改为尿意≥30%上大厕带尿、便意≥90%小便带便；对话风格允许适度脏话、发脾气、调侃与玩梗。 v0.34：SkinsRestorer 15.12.7 持久化皮肤（suanqiu_v034）并让群友可见；群聊响应提速（talk_value1.0、mention强制、planner steering、内部轮数32）。 v0.35：营养底座（31字段/20项储备/缺乏感觉与精力心情恢复耦合）；观察站营养储备；vulture/性能/屎山审计。 v0.35.1：全量690天营养模拟+数值拟合（慢衰减）；修每小时储备舍入精度（4→6位）；曲线报告。 v0.36：睡眠系统更新（夜睡周期、REM偶发梦、打盹、惊醒/缓醒）。 v0.1.1：午休20–40分钟（默认30）。 内部900.37.0：分享欲/值得分享事件→可选 QQ 空间说说（Maizone API；默认关）。 内部900.38.0：群星待选事件自动唤醒；game_shot默认不自动撤回；睡眠时观察窗正确显示正在睡觉。 内部900.39.0：环境动力学(关窗ACH/人数与设备热源/清新度异味/历史曲线)；睡眠与活动进行中持续结算。 内部900.40.0：全量未来更新批次第一批：群分享2–5额度按实际发出、向说说事件驱动不限额、主动找人按对象额度/资格记录、约定续接、浅睡消息唤醒+匿名补读、observer结算进度、admin/state共享锁。 内部900.41.0：GET /api/v1/status只读带版本；config apply request_id幂等；mood_reasons可解释记录。 内部900.42.0：tools_life 1115→775拆出tools_autonomy；质量审计/性能基线v0.42。 内部900.43.0：maintenance request_id幂等+world_people社交mood原因，API幂等收口。 内部900.44.0：WorldStore.save改compact JSON，实测10.22→3.80ms。 内部900.45.0：recall_clarity接检索(低清晰少返回/偏近期)+sleep_debt_hours 7天夜间缺口。 内部900.46.0：world服务可带一次性effects；service_use应用效果并返回applied_effects。 内部900.47.0：observer durability/dirty只读面板（低耐久物件+脏具摘要）。 内部900.48.0：env_adaptation冷热习惯+env_sensitivity个体敏感（软模拟）。 内部900.49.0：离线耦合sweep文档+started_at=0 falsy修复。 内部900.50.0：过点0–4h无session的slot自动记缺勤（不覆盖已有记录）。 内部900.51.0：设施负担粗估+按小时电费扣money+ledger（滤芯/水耗/定时未做完）。 内部900.52.0：filter_hours_left/ water_l_per_hour/ auto_off_at 耗材+噪音体感（部分设施attrs）。 内部900.53.0：说说最近5条本地去重（规范化/包含），避免重复发。 内部900.54.0：Maizone get_feeds_list_api远程去重（login_info自取QQ，失败放行）。 内部900.55.0：life_share_qzone requested=true 允许别人明确请求时愿者发（仍睡眠/去重/限额；可拒）。 内部900.56.0：NPC三档/称谓/相遇记录/高级自动人生；可选老化慢病默认关。 内部900.57.0：catalog buy/rent/order动态价+成交价trades历史。 内部900.58.0：纸面虚拟股市 stock_*（虚构公司/日行情/80%敞口）。 内部900.59.0：模拟校准长期健康/股票均值回归+SIM_FIT_v0.59。 内部900.60.0：PersonaProfile v0 最小闭环（schema/preview/apply/audit/undo）。 内部900.61.0：安全审计修补（空token/X-Real-IP/blocklist/life_profile admin_token）。 内部900.62.0：可加载Provider扩展+day_rollover只读HookBus+local_reading样例。 内部900.63.0：数据护栏（LifeState schema v2/迁移、冷备份轮转、坏档隔离恢复）。 内部900.64.0：记忆检索40题合成评测基线（extraction/paraphrase/time/update/abstention）。 内部900.65.0：独立代码复审修补（5 P1+若干P2），497 tests。 内部900.66.0：live实测发现nap卡死→超时30min自动醒fallback。 内部900.67.0：睡太久的不适（睡眠惯性/头昏）有界energy+mood罚与mood原因。 内部900.68.0：日志复查+window_open帮助补齐(仅描述)。 内部900.69.0：QQ空间说说内置发送（NapCat cookies→Qzone API，不依赖Maizone启用）。 内部900.70.0：CO2发闷可感+主动开窗提示、auto-wake next thought；VM写作vm_write/vm_read（sandbox0.5.0）。 内部900.71.0：Qzone内置读/赞/评论/回复、好友新说说未读游标、life_phone手机菜单。 内部900.72.0：VM创作工作台0.6（list/project_new/image/slideshow/mix/gif）；公开版桥接口/桥保留、不随包程序。 内部900.73.0：VM工作台0.7（Blender5.3.1/Godot4.8，字幕/叠字/压缩/音频降噪变速/批量，MCP↔MaiBot桥vm_mcp）。 内部900.74.0：人体热平衡/风窗朝向狭管/失温升温分级/冷提醒/体温-vitals联动。 900.75.0：观测站补热平衡/风窗/clo/core参数与thermo历史；22-24点催睡+睡过头重复提醒；vm_studio processes/stop 自判断清理。 900.76.0：困意看时长/睡眠债/褪黑素；低困意努力睡有延迟；冻醒/连续@唤醒；不影响已睡状态。 900.76.1：群@连呼阈值按阶段（浅睡3/REM2/深睡6；10min），私聊即时，醒后可回复或继续睡。 900.76.2：仅群@计入连呼；被@叫醒扣mood并记原因，允许抱怨。 900.77.0：sleep_failures失败后+5min；dozing快睡着被打断延后3min+大烦躁；昼夜窗/规律度；睡不着可wake继续清醒。 900.77.1：打断烦躁mood下限0.2+自然漂移恢复；sleep_failures睡成功（含直接start_sleep）清零。 900.78.0：睡眠hook总门(block回复不拦每日总结)+禁用maibook；每月1000生活费自动claim（本月已发，内部）。 900.79.0：停life_eat空吃后门；新增22种食品/超市小吃街早市有限库存；shop食品结账进有限foods；food_street可买。 900.79.1：生活费到账写入可见allowance_note/life_status文案。 900.79.2：睡眠中planner上下文遮罩，群聊消息不看不知，仅daily-life叫醒提醒可进并清工具。 900.80.0：醒后life_sleep_unread抽样补读睡眠未读（抽4段可自选/逐段全读）；sleep_review_wake_at防重复提示。 900.80.1：life_sleep_unread支持按1-based序号start/end任选范围(≤30条,可重叠扩看)，每条带message_id可reply回复。 900.80.2：审计修同秒排序稳定、唤醒提示6h时效、过时文案。 900.81.0：life_sleep_unread分页查历史(200/页,去重,tie补齐,缓存)；新增skim粗览30-60条→read细看≤30；每日总结读库未改。 900.81.1：修睡眠mask误放行睡前旧daily-life提示(按started_at过滤)，防连调life_sleep。 900.82.0：生活费/账单来源标注、支出分类补facility_fee、facility_fee_enabled通用开关(酸球false)。 900.82.1：day_buffer生活费来源文案也刷新。 900.83.0：life_food参数兼容+说明/错误hint修satiety0；543 tests。 900.83.1：satiety0饥饿兜底nudge。 900.84.0：卫生用品与行为+厕所/厨房移动提示+生熟风险提示+说说配图(生图API/表情包/vm作品)。 900.84.1：修VM accepted容器路径大小写。 900.84.2：idle_nudge max_per_day 0=不限。 900.84.3：next_thought送达即consume，修pending卡死。 900.84.4：说说动机（门槛.45、轻推90min、发成功mood+.03）。 900.84.5：improvise默认要prep+stove、wash需厨房场景。 900.84.6：外卖待取进list、到点提醒穿透quiet、观测站运行状态(QQ心跳/余额402)。 900.84.7：分享提醒自适应；生蛋腥味/口感；food错误hint。 900.84.8：21–23睡眠窗（褪黑素提前升、 bedtime21–23每小时轻提醒）。 900.84.9：卫生间连续停留≥45分钟轻提醒（每小时≤1次，不强制）。 900.84.10：bathroom禁止auto-doze；低能量卫生间急提醒先回home。 900.84.11：卫生间拒绝life_sleep；饿时先吃即食熟食、list标不可吃。 900.84.12：说说提醒用实际threshold；没发档门槛.18/扣.02/45分。 900.84.13：buy def_id接受库存id/菜名，未知给defs提示。 900.84.14：醒后睡眠未读每h重提醒，读后resolved。 900.84.15：补message.get_by_time_in_chat能力；未读查询失败不装空。 补消息历史capability。",
   "author": {
-    "name": "Maimai Daily contributors (DSH-generated)",
-    "url": "https://github.com/jinzuan/maimai-daily"
+    "name": "金钻、大肥鱼（DeepSeek）AI、苏达 AI、碳酸月球 AI",
+    "url": "https://jinzuan.work"
   },
   "license": "MIT",
   "urls": {
-    "repository": "https://github.com/jinzuan/maimai-daily",
-    "homepage": "https://github.com/jinzuan/maimai-daily",
-    "documentation": "https://github.com/jinzuan/maimai-daily/blob/main/README.md",
-    "issues": "https://github.com/jinzuan/maimai-daily/issues"
+    "repository": "https://github.com/suda/maimai-daily",
+    "homepage": "https://github.com/suda/maimai-daily"
   },
   "host_application": {
     "min_version": "1.4.0",
@@ -30,7 +28,8 @@
     "personality.get_current",
     "llm.get_available_models",
     "llm.generate",
-    "api.call"
+    "api.call",
+    "message.get_by_time_in_chat"
   ],
   "i18n": {
     "default_locale": "zh-CN"
