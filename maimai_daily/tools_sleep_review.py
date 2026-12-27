@@ -206,6 +206,11 @@ class SleepReviewToolsMixin:
         if svc.engine.state.sleep.stage != "awake":
             return {"success": False, "description": "sleeping",
                     "error": "还在睡着，不能看；醒来再说。"}
+        _st = svc.engine.state
+        _wake = float(_st.last_wake_at or 0.0)
+        if _wake > float(getattr(_st, "sleep_review_resolved_at", 0.0) or 0.0):
+            _st.sleep_review_resolved_at = _wake
+            svc.save()
         rows, sleep_start, sleep_end = await self._sleep_unread_messages(svc.engine.state)
         if not rows:
             return {"success": True, "description": "sleep_unread_empty",

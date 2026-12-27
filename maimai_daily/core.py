@@ -224,6 +224,7 @@ class LifeState:
     sleep_mentions: list[float] = field(default_factory=list)
     sleep_failures: int = 0
     sleep_review_wake_at: float = 0.0
+    sleep_review_resolved_at: float = 0.0
     mood_reasons: list[dict[str, Any]] = field(default_factory=list)
     env_adaptation: dict[str, float] = field(default_factory=dict)
     env_sensitivity: float = 1.0
@@ -426,6 +427,7 @@ class LifeEngine:
             sleep_mentions=[float(x) for x in (raw.get("sleep_mentions") or [])][-30:],
             sleep_failures=int(raw.get("sleep_failures") or 0),
             sleep_review_wake_at=float(raw.get("sleep_review_wake_at") or 0.0),
+            sleep_review_resolved_at=float(raw.get("sleep_review_resolved_at") or 0.0),
             mood_reasons=list(raw.get("mood_reasons") or [])[-60:],
             env_adaptation={str(k): float(v) for k, v in
                             (raw.get("env_adaptation") or {}).items()},

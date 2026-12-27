@@ -63,3 +63,8 @@ v0.1.2 的补丁：外卖到点提醒 / 待取外卖可见 / 观测站运行状�
 ## 再补（仍 v0.1.3 / 内部900.84.13）
 
 - 12-25 16:02她 buy def_id:"food_16"→not_found；12-26 .11后已成功买beef_noodle 4次。现 buy def_id 接受库存id/菜名别名，未知→defs菜单提示。571 tests。
+
+
+## 再补（仍 v0.1.3 / 内部900.84.14）
+
+- 05:01 sleep_catchup提示已发但被买早餐打断，之后不再提；现按wake每小时重提醒，life_sleep_unread成功调用→resolved。573 tests。

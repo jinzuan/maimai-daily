@@ -395,8 +395,11 @@ class DailyWatcherMixin:
         items = [x for x in (st.sleep_catchup or [])
                  if isinstance(x, dict) and x.get("notified_at") is None]
         wake_at = float(st.last_wake_at or 0.0)
-        review_due = bool(wake_at and wake_at > float(st.sleep_review_wake_at or 0.0)
+        review_due = bool(wake_at and wake_at > float(st.sleep_review_resolved_at or 0.0)
                           and 0 <= now - wake_at <= 6 * 3600)
+        if (review_due and getattr(self, "_sleep_catchup_nudge_wake", 0.0) == wake_at
+                and now - float(getattr(self, "_sleep_catchup_nudge_at", 0.0) or 0.0) < 3600):
+            review_due = False
         if not items and not review_due:
             return
         rows = []
@@ -407,7 +410,7 @@ class DailyWatcherMixin:
         prompt = "这是内部节拍，不是群聊消息。你刚睡醒；睡着时的消息没有全塞进你现在的上下文。"
         if rows:
             prompt += "刚才叫醒你的：\n" + "\n".join(rows) + "\n"
-        prompt += ("想看睡时群里聊了啥，用 life_sleep_unread 抽样补读：它只先抽几段给你挑，读不读、读哪段你定。"
+        prompt += ("先看看睡时群里聊了啥，用 life_sleep_unread 抽样补读：它只先抽几段给你挑，读不读、读哪段你定。"
                    "想先听个大概就 action='skim' 粗览30-60条（每条只留短摘），可据此自己写个粗略总结；"
                    "感兴趣再用 action='read' 细看≤30条。"
                    "乐意的话可以按段号一段段全读；不乐意就只看醒来已带的最近消息，或者不看。"
@@ -417,6 +420,8 @@ class DailyWatcherMixin:
                 x["notified_at"] = now
             if review_due:
                 st.sleep_review_wake_at = wake_at
+                self._sleep_catchup_nudge_wake = wake_at
+                self._sleep_catchup_nudge_at = now
             svc.save()
 
     def _auto_mark_missing_attendance(self, svc, now: float) -> None:
