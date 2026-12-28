@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from typing import Any
 
+from . import PLUGIN_ID
 from .mood_reasons import record_mood_delta
 
 try:
@@ -21,7 +22,7 @@ MENTION_WAKE_NEED = {"dozing": 3, "light_sleep": 3, "rem_sleep": 2,
                      "deep_sleep": 6}
 _SLEEP_MASK = ("你正在睡觉。不要看群消息，也不用回复；继续休息。"
                "只有被叫醒时才处理。")
-_WAKE_MARKER = 'plugin_id="suda.daily-life"'
+_WAKE_MARKER = f'plugin_id="{PLUGIN_ID}"'
 
 
 def _item_timestamp(item: dict[str, Any]) -> float:

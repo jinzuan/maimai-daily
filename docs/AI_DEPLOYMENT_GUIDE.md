@@ -2,7 +2,7 @@
 
 > 本插件（麦麦琐事）为免费开源的插件，至少此版本为免费开源提供的版本，由作者表（AUTHORS.md）所列作者开发维护。本插件作者的确在使用。免费插件，请勿转卖。开源地址：https://github.com/jinzuan/maimai-daily
 
-你正在帮用户安装/更新/恢复 **麦麦琐事（Maimai Daily）v0.1.0 实验版**。这是 AI 生成、人类只测了一部分的实验插件，数据安全比“装得上”优先。
+你正在帮用户安装/更新/恢复 **麦麦琐事（Maimai Daily）实验版**。这是 AI 生成、人类只测了一部分的实验插件，数据安全比“装得上”优先。
 **若用户担心数据安全：建议不要装这一版，等正式版。**
 
 ## 铁律（不要跳）
@@ -26,15 +26,19 @@
 
 ## 1. 安装（新装）
 
-1. 读 README / CHANGELOG / `_manifest.json`；确认目标版本 `0.1.0`，用户同意这是实验版。
+1. 读 README / CHANGELOG / `_manifest.json`；确认目标版本与清单一致，用户同意这是实验版。
 2. 把原 MaiBot 数据/现有插件做整机备份（至少 MaiBot data 目录 + 插件配置）——不是只备本插件 data_dir。
-3. 下载 Release zip；核对 SHA256 与 Release 说明；解压到一个**新**的插件目录（不要覆盖已有所有插件的数据）。
+3. 获取经确认的安装包，核对来源、版本和 SHA256。未发布的本地候选包只供隔离测试。解压到一个**新**的插件目录（不要覆盖已有所有插件的数据）。
 4. 复制 `config.example.toml` → `config.toml`：`enabled=false` 开始；`data_dir` 留空或指向新空目录；
    `llm.mode=inherit_host`（推荐）；`targets.stream_ids` 只填用户明确允许的聊天流。别填 `admin.enabled` 除非用户同意。
 5. 重载 MaiBot/插件，日志应 loaded、没有 Traceback；查 `data_dir/.maimai-daily-data` 标记已生成；再让模型调 `life_status`（应能读到模拟状态）。
 6. 只确认读路径 OK 后，用户才把 `enabled=true`。别用真实关键数据/他人存档来试。
 
 ## 2. 更新
+
+0.1.4 公开包的根清单应写明 `github.jinzuan.maimai-daily` 和 `0.1.4`。旧包若使用不同 ID，先核对实际运行的插件和数据位置，避免两份插件同时写入。需要补读时检查宿主是否授予 `message.get_by_time_in_chat`，并核对 `targets.stream_ids`。
+
+**从 0.1.3 升级**。旧发布包的清单可能写着 `900.84.15`。如果宿主按插件 ID 管理目录或授权，自动更新可能无法识别新包。停机备份后，先把旧代码移出宿主扫描范围，确认新插件使用原有专用存档路径。若原来使用默认的 `data/`，请保留完整目录与隐藏标记。核对新的插件 ID、权限及配置，只启动一个实例。若启动后显示空白生活记录，请停机检查路径，保留旧备份。
 
 1. 读 `CHANGELOG`；备份 DATA_DIR/`config.toml`/旧 `plugin.py`+`maimai_daily/` 到 `BACKUP_DIR`（包名带日期）。
 2. 停插件/停 MaiBot（或用户确认低风险时再热更），**只替换代码**（`plugin.py`、`maimai_daily/`、`manifest`、文档），
@@ -43,6 +47,8 @@
 4. 更新失败：按第 4 节回滚旧 code + 旧 data 备份，并告诉用户 log 关键行。
 
 ## 3. 恢复备份 / 崩溃后
+
+如出现 `paired_life_world_restore_required`、`missing_saved_file` 或读取错误，请先检查存储挂载、读写权限和文件清单。保留崩溃现场的临时文件和备份，不要清空目录重试。
 
 1. 先停插件/停 MaiBot；保存**当前**损坏状态到 `BACKUP_DIR/current-...`（别直接覆盖，以便取证）。
 2. 从最近的可信备份恢复**整个** data_dir（含 .maimai-daily-data）和对应 config/旧代码；不要只挑一个文件拼。

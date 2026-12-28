@@ -1,21 +1,19 @@
-"""麦麦琐事 MaiBot 适配壳（第一版，仅 life_status；未上线）。
-核心状态机、记忆账本与宿主能力适配分别在 maimai_daily/ 中；这里只做 SDK 接线。
-"""
+"""麦麦琐事 MaiBot 适配层，负责配置、生命周期与宿主 SDK 接线。"""
 from __future__ import annotations
 import asyncio
-from datetime import datetime
+from datetime import datetime, tzinfo
 import json
 import logging
 from pathlib import Path
 import sys
 import time
 from typing import Any
-from zoneinfo import ZoneInfo
 from maibot_sdk import Field, MaiBotPlugin, PluginConfigBase
 # 插件 runner 不会自动把插件目录放进 sys.path；核心包随插件目录一起部署。
 _PLUGIN_DIR = Path(__file__).resolve().parent
 if str(_PLUGIN_DIR) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_DIR))
+from maimai_daily.delivery import submit_reminder
 from maimai_daily.service import DailyService
 from maimai_daily.data_safety import ensure_data_dir_safe, resolve_data_dir, FREE_OPEN_NOTICE
 from maimai_daily.admin_server import AdminServer, build_dashboard
@@ -24,7 +22,7 @@ from maimai_daily.persona_fit import admin_op
 from maimai_daily.observer_store import observer_settings
 from maimai_daily.world import WorldStore
 from maimai_daily.watcher import DailyWatcherMixin
-from maimai_daily.timeutil import set_default_tz
+from maimai_daily.timeutil import plugin_timezone
 from maimai_daily.sdk_sections import AutonomySection, QzoneImageSection
 from maimai_daily.tools_memory import MemoryToolsMixin
 from maimai_daily.tools_world import WorldToolsMixin
@@ -173,6 +171,7 @@ class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixi
             if task is not None:
                 task.cancel()
         self._service = None
+        self._sleep_unread_cache = None
         logger.info("麦麦琐事适配壳已卸载")
 
     async def on_config_update(self, scope: str, config_data: dict, version: str) -> None:
@@ -190,10 +189,8 @@ class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixi
         self._ensure_watch_task()
         self._restart_admin()
 
-    def _timezone(self) -> ZoneInfo:
-        try: tz = ZoneInfo(self.config.plugin.timezone)
-        except Exception: tz = ZoneInfo("Asia/Shanghai")
-        set_default_tz(tz); return tz
+    def _timezone(self) -> tzinfo:
+        return plugin_timezone(self.config.plugin.timezone)
 
     def _data_dir(self) -> Path:
         return resolve_data_dir(self.config.plugin.data_dir,
@@ -229,6 +226,7 @@ class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixi
         return datetime.now(self._timezone()).strftime("%Y-%m-%d")
 
     async def _open_service(self) -> None:
+        self._sleep_unread_cache = None
         if not self.config.plugin.enabled:
             self._service = None
             return
@@ -320,21 +318,9 @@ class DailyLifePlugin(SleepCatchupMixin, SleepReviewToolsMixin, DailyWatcherMixi
             self._watch_task = asyncio.create_task(self._watch_loop())
 
     async def _proactive_due(self, intent: str, reason: str) -> bool:
-        intent = self._with_feelings(intent)
-        targets = [x.strip() for x in self.config.targets.stream_ids if str(x).strip()]
-        if not targets:
+        if not self.config.targets.stream_ids:
             return False
-        delivered = False
-        for stream_id in targets:
-            try:
-                await self.ctx.maisaka.proactive.trigger(
-                    stream_id=stream_id, intent=intent, reason=reason,
-                    metadata={"source": "suda.daily-life"},
-                )
-                delivered = True
-            except Exception:
-                logger.warning("麦麦琐事到期提醒投递失败 reason=%s", reason)
-        return delivered
+        return await submit_reminder(self, self._with_feelings(intent), reason)
 
     def _ai_maintenance(self, op: str, payload: dict[str, Any]) -> dict[str, Any]:
         if op.startswith(("personafit_", "guardian_")):

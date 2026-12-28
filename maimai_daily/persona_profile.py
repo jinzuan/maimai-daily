@@ -5,7 +5,8 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .timeutil import resolve_tz
 
 PROFILE_VERSION = 1
 PROFILE_STATE_FILE = "persona_profile_state.json"
@@ -51,10 +52,8 @@ def _clean_setting(path: str, value: Any) -> Any:
     elif kind == "tz":
         if not 1 <= len(value) <= 64 or not re.fullmatch(r"[A-Za-z0-9_+\-/.]{1,64}", value):
             raise ValueError("bad_profile_timezone")
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("bad_profile_timezone") from exc
+        if resolve_tz(value) is None:
+            raise ValueError("bad_profile_timezone")
     elif kind == "npc_mode":
         if value not in ("off", "encounter", "advanced"):
             raise ValueError("bad_profile_npc_mode")

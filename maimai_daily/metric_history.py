@@ -84,14 +84,13 @@ def snapshot(state: Any, now: float, env: dict[str, Any] | None = None) -> dict[
     return rec
 
 
-def _rows(path: str | Path) -> list[dict[str, Any]]:
-    p = Path(path)
-    if not p.exists():
-        return []
+def _rows(path: str | Path, *, strict: bool = False) -> list[dict[str, Any]]:
     out = []
     try:
-        text = p.read_text(encoding="utf-8", errors="replace")
+        text = Path(path).read_text(encoding="utf-8", errors="strict" if strict else "replace")
     except OSError:
+        if strict:
+            raise
         return []
     for line in text.splitlines():
         try:
@@ -107,7 +106,8 @@ def prune_history(path: str | Path, now: float, keep_days: float = 14.0) -> int:
     p = Path(path)
     cutoff = float(now) - float(keep_days) * 86400.0
     kept = []
-    for row in _rows(p):
+    # Read-only charts can tolerate missing data. A rewrite must never assume an empty history.
+    for row in _rows(p, strict=True):
         if float(row["ts"]) >= cutoff:
             kept.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
     tmp = p.with_suffix(p.suffix + ".tmp")

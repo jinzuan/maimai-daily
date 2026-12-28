@@ -19,7 +19,7 @@ from .schedule import due_hints, schedule_for_date, sleep_regularity, sleep_debt
 from .guardian import is_dead, settle_if_fatal
 from .injury import heal_injuries, injury_summary
 from .metric_history import HISTORY_NAME, append_sample
-from .data_guard import backup_data_files, load_state_with_recovery
+from .data_guard import backup_data_files, load_state_with_recovery, read_world_data, require_new_file
 from .sync_lock import STATE_LOCK
 from .sleep_system import (choose_wake_style, sleepiness_label, sleepiness_percent,
                            sleepiness_score, sleepiness_state_for_score, cold_wake_chance)
@@ -40,18 +40,17 @@ class DailyService:
              clock: Callable[[], float]) -> "DailyService":
         d = Path(data_dir)
         d.mkdir(parents=True, exist_ok=True)
-        for stale in ("life_state.json.tmp", "memory.json.tmp"):
-            stale_path = d / stale
+        with STATE_LOCK:
+            memory_path = d / "memory.json"
             try:
-                if stale_path.exists():
-                    stale_path.unlink()
-            except OSError:
-                pass
-        state_path = d / "life_state.json"
-        memory_path = d / "memory.json"
-        engine, recovery = load_state_with_recovery(d, today, clock())
-        memory = MemoryLedger.load(memory_path) if memory_path.exists() else MemoryLedger(now_date=today)
-        memory.today = today
+                memory = MemoryLedger.load(memory_path)
+            except FileNotFoundError:
+                require_new_file(memory_path)
+                memory = MemoryLedger(now_date=today)
+            memory.today = today
+            engine, recovery = load_state_with_recovery(d, today, clock())
+            if recovery["source"] == "state":
+                read_world_data(d / "world_state.json")
         service = cls(d, engine, memory, clock)
         service.recovery = recovery
         if not (d / HISTORY_NAME).exists():
@@ -232,7 +231,6 @@ class DailyService:
         """时间漂移（≥10 分钟才结算一次，通知/展示由调用方决定）。"""
         if is_dead(self.dir):
             return None
-        self._maybe_living_allowance(self.clock())
         from .needs import apply_time_drift
         changed = apply_time_drift(self.engine.state, self.clock(), scene_effects)
         if changed is not None and self.engine.state.urge_wake:
@@ -253,24 +251,6 @@ class DailyService:
             except (OSError, ValueError, TypeError):
                 pass
         return changed
-
-    def _maybe_living_allowance(self, now: float) -> None:
-        path = self.dir / "world_state.json"
-        if not path.exists():
-            return
-        try:
-            from .living_allowance import ensure_monthly_allowance
-            from .world import WorldStore
-            store = WorldStore(path, now)
-            result = ensure_monthly_allowance(store, self.engine.state, now)
-            if result.get("success"):
-                from .living_allowance import ALLOWANCE_EVENT
-                self.engine.add_note(now, ALLOWANCE_EVENT, "allowance")
-            if result.get("success") or result.get("labels_updated"):
-                store.save()
-                self.save()
-        except (OSError, ValueError, TypeError, KeyError):
-            return
 
     def _maybe_cold_wake(self, changed: dict[str, Any]) -> None:
         """睡着时核心体温低到一定程度 → 按概率被冻醒；是否继续睡由她决定。"""

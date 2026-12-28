@@ -3,4 +3,6 @@
 from .core import Activity, Commitment, LifeEngine, LifeState, PlanItem, SleepState
 from .memory_log import MemoryLedger
 
+PLUGIN_ID = "github.jinzuan.maimai-daily"
+
 __all__ = ["Activity", "Commitment", "LifeEngine", "LifeState", "PlanItem", "SleepState", "MemoryLedger"]

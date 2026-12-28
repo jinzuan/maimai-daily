@@ -224,6 +224,7 @@ class LifeState:
     sleep_mentions: list[float] = field(default_factory=list)
     sleep_failures: int = 0
     sleep_review_wake_at: float = 0.0
+    sleep_review_prompt_at: float = 0.0
     sleep_review_resolved_at: float = 0.0
     mood_reasons: list[dict[str, Any]] = field(default_factory=list)
     env_adaptation: dict[str, float] = field(default_factory=dict)
@@ -236,6 +237,11 @@ class LifeState:
 
 def _clamp(v: float) -> float:
     return max(0.0, min(1.0, round(v, 3)))
+
+
+def _activity_credit(effect: float, ratio: float) -> float:
+    """按总进度计算应计值，避免每次轮询都把不足千分之一的变化舍掉。"""
+    return round(effect * ratio, 3)
 
 
 def _clamp_satiety(v: float) -> float:
@@ -427,6 +433,7 @@ class LifeEngine:
             sleep_mentions=[float(x) for x in (raw.get("sleep_mentions") or [])][-30:],
             sleep_failures=int(raw.get("sleep_failures") or 0),
             sleep_review_wake_at=float(raw.get("sleep_review_wake_at") or 0.0),
+            sleep_review_prompt_at=float(raw.get("sleep_review_prompt_at") or 0.0),
             sleep_review_resolved_at=float(raw.get("sleep_review_resolved_at") or 0.0),
             mood_reasons=list(raw.get("mood_reasons") or [])[-60:],
             env_adaptation={str(k): float(v) for k, v in
@@ -496,17 +503,18 @@ class LifeEngine:
         prior = _clamp(float(getattr(act, "settled_ratio", 0.0) or 0.0))
         if ratio <= prior:
             return {}
-        span = ratio - prior
         applied: dict[str, float] = {}
         mood_before = float(self.state.mood)
         for key, value in ACTIVITY_EFFECTS.get(act.kind or "general", {}).items():
             if key not in ACTIVITY_ACCRUAL_FIELDS:
                 continue
-            delta = float(value) * span
+            delta = _activity_credit(value, ratio) - _activity_credit(value, prior)
             if delta == 0:
                 continue
-            setattr(self.state, key, _clamp(float(getattr(self.state, key, 0.0)) + delta))
-            applied[key] = round(delta, 6)
+            before = float(getattr(self.state, key))
+            after = max(0.0, min(1.0, before + delta))
+            setattr(self.state, key, after)
+            applied[key] = round(after - before, 9)
         record_mood_delta(self.state, now, mood_before, "activity_progress",
                           f"进行中：{str(act.text)[:80]}")
         act.settled_ratio = ratio
@@ -607,7 +615,7 @@ class LifeEngine:
         if outcome == "done":
             for key, value in ACTIVITY_EFFECTS.get(act.kind or "general", {}).items():
                 if key in ACTIVITY_ACCRUAL_FIELDS:
-                    value = round(float(value) * (1.0 - _clamp(float(act.settled_ratio or 0.0))), 3)
+                    value -= _activity_credit(value, _clamp(float(act.settled_ratio or 0.0)))
                 delta[key] = round(delta.get(key, 0.0) + value, 3)
             if act.kind == "exercise":
                 delta["energy"] = round(delta["energy"] + 0.02 * float(self.state.endurance), 3)
@@ -859,12 +867,14 @@ class LifeEngine:
             return 0.0
         left = max(0.0, 9.0 * 3600.0 - float(s.recovery_credited_seconds or 0.0))
         used = min(span, left)
-        delta = 0.10 * (used / 3600.0) * max(0.0, float(s.quality))
+        before = float(self.state.energy)
         if used > 0:
             s.recovery_credited_seconds = float(s.recovery_credited_seconds or 0.0) + used
-            self.state.energy = _clamp(float(self.state.energy) + delta)
+            # 打盹 30 秒只恢复约 0.00046，在存档中保留小数，展示时再取整。
+            gain = 0.10 * max(0.0, float(s.quality)) * used / 3600.0
+            self.state.energy = max(0.0, min(1.0, before + gain))
         s.last_recovery_at = float(now)
-        return round(delta, 6)
+        return round(float(self.state.energy) - before, 9)
 
     def sleep_progress(self, now: float, rng: random.Random | None = None,
                        allow_auto_doze: bool = True) -> dict[str, Any]:
@@ -875,7 +885,7 @@ class LifeEngine:
         if s.stage != SleepStage.AWAKE.value:
             settled_energy = self._settle_sleep_recovery(now)
             if settled_energy > 0:
-                out["energy_delta"] = round(settled_energy, 4)
+                out["energy_delta"] = settled_energy
         if s.stage == SleepStage.AWAKE.value:
             if allow_auto_doze and self._auto_doze_due(now) and self.start_doze(now):
                 out["doze_started"] = True

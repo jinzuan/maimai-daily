@@ -61,6 +61,13 @@ enabled = true
 enabled = false
 auto_expand = false
 social_enabled = false
+# NPC 档位为 off、encounter 或 advanced。仅 advanced 档使用每日自动模拟次数。
+# EN: NPC mode is off, encounter or advanced. The daily simulation count applies to advanced only.
+npc_mode = "encounter"
+npc_daily_auto_simulations = 2
+# 关掉此项可停止按虚拟设施功率扣模拟电费。
+# EN: Disable to stop charging simulated electricity costs.
+facility_fee_enabled = true
 weather_enabled = false
 weather_place = "北京"
 weather_latitude = 39.9042
@@ -75,9 +82,47 @@ chore_instant = false
 # 醒着且手头没在忙时，纯代码判断是否到点轻推她“想想接下来干嘛”
 # EN: While awake and idle, pure code decides when to gently nudge her to think about what to do next.
 idle_nudge_minutes = 90
-max_idle_nudges_per_day = 4
+# 每日空闲提醒次数上限。0 表示不限次数，提醒间隔和安静时段仍生效。
+# EN: Set to 0 for no daily cap. Interval and quiet hours still apply.
+max_idle_nudges_per_day = 0
 quiet_start_hour = 23
 quiet_end_hour = 8
+# 分享提醒不会直接发送消息。实际提醒间隔和门槛随近期分享次数变化。
+# EN: A nudge is a suggestion. Its interval and threshold adapt to recent shares.
+share_nudge_enabled = true
+share_nudge_min_urge = 0.55
+share_nudge_cooldown_minutes = 90
+# 允许发布 QQ 空间说说。0 表示不设每日上限。此开关仅控制发说说。
+# EN: Allow posting Qzone updates. Zero means no daily limit. This does not govern reads or reactions.
+share_qzone_enabled = false
+share_qzone_min_urge = 0.45
+share_qzone_cooldown_minutes = 360
+share_qzone_max_per_day = 0
+share_qzone_remote_dedupe = true
+# QQ 群分享固定发到这个群。留空禁止群分享，保底值只用于提醒。
+# EN: Group shares use this fixed QQ group. Leave blank to disable sending. The minimum is a reminder target.
+share_group_id = ""
+group_share_daily_min = 2
+group_share_daily_max = 5
+group_share_cooldown_minutes = 1
+group_share_floor_hour = 20
+# 主动联系提醒，分别限制单个对象和每日总提醒次数。
+# EN: Proactive outreach has separate per-target and daily nudge limits.
+outreach_nudge_enabled = true
+outreach_daily_per_target = 1
+outreach_nudge_interval_minutes = 180
+outreach_max_nudges_per_day = 2
+outreach_cooldown_minutes = 60
+
+[qzone_image]
+# 可选说说配图。启用前在部署端填完整生图接口、模型与凭据。请勿提交密钥。
+# EN: Optional image generation for Qzone. Configure the full endpoint, model and key locally.
+enabled = false
+base_url = ""
+api_key = ""
+model = ""
+size = "1024x1024"
+timeout_seconds = 90
 
 [memory]
 # 每层记忆的总字数容量，超了就压缩最不重要/最少回忆的条目（定量空间遗忘）
@@ -114,6 +159,10 @@ cycle_enabled = false
 profile_sex = ""
 profile_age = 0
 cycle_min_age = 15
+# 模拟老化和慢病均须单独启用。
+# EN: Aging and chronic conditions are opt-in simulation features.
+aging_enabled = false
+chronic_enabled = false
 
 [providers]
 # 体验/创作 provider 默认关；示例 mock 只有显式启用才可调用

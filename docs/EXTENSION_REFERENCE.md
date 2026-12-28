@@ -1,10 +1,10 @@
-# 接口与拓展参考（v0.1.3）
+# 接口与拓展参考（v0.1.4）
 
 ## 0. 设计愿景（先读）
 
 目标有两条：**给麦麦一条自己的生活线** + **人格驱动的拓展底座**——不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。**外部扩展也是插件**（接 VM 当电脑、控制电脑、玩游戏、做图、搞东西…），让生活线更贴这只机器人。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
 
-当前（v0.1.3）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；并已加入 PersonaProfile、Provider 扩展与 hook 接缝，通用 hook bus 仍在演进。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
+当前（v0.1.4）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；并已加入 PersonaProfile、Provider 扩展与 hook 接缝，通用 hook bus 仍在演进。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
 
 
 > 当前公开接口不是冻结的 SDK ABI；字段/工具签名以仓库代码为准。改扩展时优先走下面这些既有入口，不另建平行状态。
@@ -38,7 +38,7 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
     return {"success": True, "description": "ok", "content": "给模型看的结果"}
 ```
 
-要点：方法在 mixin 上、基类已混入；不要在工具里直接 `sleep` 或发网络请求后不超时；返回 dict 包含 `success`；改变状态要有边界/校验；写入归 `data_dir`。`tools_*.py` 里 `@Tool` 当前共 28 个。
+要点：方法在 mixin 上、基类已混入；不要在工具里直接 `sleep` 或发网络请求后不超时；返回 dict 包含 `success`；改变状态要有边界/校验；写入归 `data_dir`。`tools_*.py` 里 `@Tool` 当前共 40 个。
 
 ## 3. 核心状态 / 引擎扩展点
 
@@ -52,7 +52,7 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
 
 `maimai_daily/world.py` 的 `WorldStore` 混入：
 `world_craft/travel/cooking/food_timing/location/object/catalog/avatar/rules/weather/health/people/food/medical/senses/equipment/condition/facilities/chores/economy/entry/environment/due/...`
-- 构造：`WorldStore(path: Path, now: float)`；`save()` 原子写；损坏文件走 quarantine；世界数据在 `world_state.json`，不复制第二套。
+- 构造：`WorldStore(path: Path, now: float)`；`save()` 原子写；损坏或不可读的世界档会中止加载并保留文件；世界数据在 `world_state.json`，不复制第二套。
 - 场景/物件/植物/食物/医疗/经济等都有既有校验函数（`world_*.py`）。新增领域：新 mixin + 注册到 `WorldStore` 基类 + 更新世界指南；别绕过现有 `world_const` 的容量/ID 校验，别直接改 JSON。
 - 修改世界数据后按既有代码路径保存；跨域调用（如营养→世界）要在 `needs` 或工具层显式做。
 - `world_utils`/`world_const` 是通用规则；`world_guide.py`/`docs/WORLD_GUIDE.md` 要给模型说明新玩法。
@@ -63,7 +63,7 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
 1. `plugin.py` 的对应 `*Section(PluginConfigBase)`（给 MaiBot 校验/配置模型）；
 2. `maimai_daily/config.py` 的对应 dataclass（本地纯 Python 读取）；
 3. `config.example.toml` 的同 section 字段。
-`tests/test_quality.py` 的 parity/example 测试会检查。`plugin.data_dir` 在运行期被 ConfigCenter 视为只读。
+`tests/test_public_package.py` 检查示例和配置默认值是否一致。`plugin.data_dir` 在运行期被 ConfigCenter 视为只读。
 - 配置 key 的默认值要保守（危险功能默认 off）。新增 admin/secret 字段绝不写进 config.example 真值。
 - `AdminSection`: `enabled/host/port/token/allow_lan/ai_enabled/ai_token/ai_write/observer_public/observer_block_ips/observer_host_key`。
 
@@ -114,8 +114,8 @@ async def tool_life_example(self, reason: str = "", **kwargs: Any) -> dict[str, 
 
 ## 10. 扩展验收清单
 
-- [ ] 读 `tests/test_quality.py`、`tests/test_docs_consistency.py`，保持长行0、函数≤120、plugin≤360。
-- [ ] `python -m unittest discover -s tests -q`（当前 396）。
+- [ ] 读 `tests/test_public_package.py`、`tests/test_public_reliability.py`、`tests/test_storage_guard.py`，保持长行0、函数≤120、plugin≤360。
+- [ ] `python -m unittest discover -s tests -q`。
 - [ ] `python -m compileall -q maimai_daily plugin.py`；docs 相对链接能解析；`WORLD_GUIDE` 镜像一致。
 - [ ] 配置三边同步；新字段有文档；危险开关默认 false。
 - [ ] 数据只写 `data_dir`；没有新 sqlite/外部路径；旧的 `data_dir` 守卫仍生效。

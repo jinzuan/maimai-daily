@@ -93,7 +93,8 @@ def sleepiness_label(energy: float) -> str:
 def sleepiness_score(state: Any, now: float | None = None) -> int:
     """困意（0–100）：清醒时长、睡眠债、energy、褪黑素；肾上腺素会暂时顶住。"""
     now = float(time.time() if now is None else now)
-    energy = max(0.0, min(1.0, float(getattr(state, "energy", 0.7) or 0.7)))
+    energy = getattr(state, "energy", None)
+    energy = max(0.0, min(1.0, float(0.7 if energy is None else energy)))
     lw = float(getattr(state, "last_wake_at", 0.0) or 0.0)
     awake_h = max(0.0, min(48.0, (now - lw) / 3600.0)) if lw else 0.0
     try:

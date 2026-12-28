@@ -3,15 +3,13 @@ from __future__ import annotations
 
 from datetime import datetime
 import copy
-import logging
 import json
 import math
 from pathlib import Path
 import re
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
+from maimai_daily.data_guard import read_world_data
 from maimai_daily.world_economy import WorldEconomyMixin
 from maimai_daily.world_location import WorldLocationMixin
 from maimai_daily.world_object import WorldObjectMixin
@@ -42,34 +40,10 @@ class WorldStore(WorldCraftMixin, WorldTravelMixin, WorldCookingMixin, WorldFood
                  WorldPeopleMixin, WorldFoodMixin, WorldMedicalMixin):
     """世界的少量持久状态：场景/物件/盆栽、当前场景、清洁度。初始为空。"""
 
-    def _quarantine_corrupt_world(self, now: float) -> Path | None:
-        base = self.path.with_name(self.path.name + f".corrupt-{int(now)}")
-        target, n = base, 2
-        while target.exists():
-            target = base.with_name(base.name + f"-{n}")
-            n += 1
-        try:
-            self.path.replace(target)
-            return target
-        except OSError:
-            return None
-
     def __init__(self, path: str | Path, now: float):
         self.path = Path(path)
-        try:
-            self.data: dict[str, Any] = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            self.data = {}
-        except (OSError, ValueError):
-            self.data = None  # type: ignore[assignment]
-        if not isinstance(self.data, dict):
-            if self.path.exists():
-                backup = self._quarantine_corrupt_world(now)
-                logger.warning("world json corrupt/unreadable; quarantined to %s", backup)
-            self.data = {}
-        version = self.data.get("schema_version", 1)
-        if type(version) is not int or version != 1:
-            raise ValueError("world_schema_unsupported")
+        with STATE_LOCK:
+            self.data = read_world_data(self.path)
         for key in ("scenes", "plants", "cleanliness", "clean_at", "actions",
                     "loose_items", "outfits", "catalog", "craft_recipes", "craft_jobs"):
             self.data.setdefault(key, {})

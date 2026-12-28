@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import time
+from threading import Lock
 from typing import Any
 
 from maibot_sdk import Tool
@@ -114,15 +115,11 @@ def _group_send_result(reply: Any) -> tuple[bool, str, str]:
     retcode = reply.get("retcode")
     data = reply.get("data") if isinstance(reply.get("data"), dict) else {}
     mid = data.get("message_id", reply.get("message_id"))
-    ok = False
-    if status:
-        ok = status in ("ok", "async") and retcode in (0, None)
-    elif "result" in reply:
-        ok = bool(reply.get("result"))
-    elif "success" in reply:
-        ok = bool(reply.get("success"))
-    elif retcode is not None:
-        ok = retcode == 0
+    flags = [reply[k] for k in ("success", "result") if k in reply]
+    ok = (status in ("ok", "") and retcode in (None, 0, "0") and not reply.get("error")
+          and reply.get("error_code") in (0, "0", "", None) and not isinstance(retcode, bool)
+          and all(value is True for value in flags)
+          and bool(status or flags or retcode in (0, "0")))
     detail = str(reply.get("message") or reply.get("wording") or
                  reply.get("msg") or reply.get("error") or "")
     return ok, str(mid) if mid is not None else "", detail[:200]
@@ -227,7 +224,7 @@ class ShareAutonomyToolsMixin:
         direct = await send_qzone_text(call, text, images=images or None)
         if direct.get("success"):
             detail = str(direct.get("message") or "")[:300]
-        elif not direct.get("attempted_network") and not images:
+        elif direct.get("attempted_network") is False and not images:
             # compatibility fallback: only before any network attempt (avoids double-posting)
             try:
                 reply = await asyncio.wait_for(
@@ -243,7 +240,7 @@ class ShareAutonomyToolsMixin:
                 return {"success": False, "description": "qzone_bad_reply",
                         "error": "发送渠道返回了看不懂的结果；不要当已发出去。"}
             detail = str(reply.get("message") or "")[:300]
-            if not bool(reply.get("result")):
+            if reply.get("result") is not True or not _group_send_result(reply)[0]:
                 return {"success": False, "description": "qzone_send_failed",
                         "error": detail or "发送渠道说发送失败。"}
         else:
@@ -287,12 +284,12 @@ class ShareAutonomyToolsMixin:
 
     @Tool(
         "life_group_share",
-        brief_description="把一件真有分享欲的事直接发到当前群，并计入每日2–5条群分享",
+        brief_description="把想分享的事发到配置指定的固定群，成功后计入当日群分享",
         detailed_description=(
             "只有自己真想分享、并且确实有一件值得说的事（刚做完的活动、看到的或想到的趣事）才用；"
             "不是任务，没人要求必须发。text 自己写，自然说一句，别用模板腔，别编造，别泄露私事。"
-            "直接发到当前配对的 QQ 群；成功回执才计入今日群分享（最少2条、最多5条，不是硬凑）。"
-            "普通 reply 不算群分享；今天到5条上限会拒绝，今天更晚不足2条会轻提醒。"
+            "目标群可能和当前会话不同。确认内容适合在目标群公开再发。"
+            "收到成功回执后才计数。普通 reply 不计入。每日上限和冷却时间按配置执行。"
             "失败/超时会如实报错，不自动重试，别假装发过。"
         ),
         parameters={"text": {"type": "string", "required": True,
@@ -301,12 +298,22 @@ class ShareAutonomyToolsMixin:
     )
     async def tool_life_group_share(self, text: str = "", **kwargs: Any) -> dict[str, Any]:
         del kwargs
+        lock = self.__dict__.setdefault("_group_send_lock", Lock())
+        if not lock.acquire(blocking=False):
+            return {"success": False, "description": "group_share_busy",
+                    "error": "上一条还在等发送回执，请勿重复提交。"}
+        try:
+            return await self._send_group_share(text)
+        finally:
+            lock.release()
+
+    async def _send_group_share(self, text: str) -> dict[str, Any]:
         svc, err = self._service_or_error()
         if err:
             return err
         cfg = self.config.autonomy
         group_id = str(getattr(cfg, "share_group_id", "") or "").strip()
-        if not group_id.isdigit():
+        if not group_id.isascii() or not group_id.isdigit() or len(group_id) > 20 or not int(group_id):
             return {"success": False, "description": "group_share_no_group",
                     "error": "群分享还没配置目标 QQ 群（autonomy.share_group_id）。"}
         text = (text or "").strip()
@@ -321,7 +328,7 @@ class ShareAutonomyToolsMixin:
             return {"success": False, "description": "sleeping",
                     "error": "现在睡着，发不了群分享；醒了愿意再说。"}
         now = time.time()
-        day = datetime.now(owner_tz(self)).strftime("%Y-%m-%d")
+        day = local_dt(now, owner_tz(self)).strftime("%Y-%m-%d")
         count = int(st.group_share_count or 0) if st.group_share_day == day else 0
         g_max = max(0, int(getattr(cfg, "group_share_daily_max", 5)))
         if g_max <= 0:
@@ -342,6 +349,7 @@ class ShareAutonomyToolsMixin:
         if not callable(call):
             return {"success": False, "description": "group_api_unavailable",
                     "error": "宿主没有可用的 QQ OneBot API，发不了群分享。"}
+        pending_event = st.last_share_event
         try:
             reply = await asyncio.wait_for(
                 call("adapter.napcat.group.send_group_msg",
@@ -357,13 +365,27 @@ class ShareAutonomyToolsMixin:
         if not ok:
             return {"success": False, "description": "group_share_send_failed",
                     "error": detail or "群发 API 返回发送失败；没有计入群分享。"}
+        current, err = self._service_or_error()
+        unsaved = {"success": True, "description": "group_shared", "state_saved": False,
+                   "content": "群分享已确认，但本地记录未保存。请勿重发。"}
+        if err or current is None or (current is not svc and current.dir != svc.dir):
+            return unsaved
+        st = current.engine.state
+        now = time.time()
+        day = local_dt(now, owner_tz(self)).strftime("%Y-%m-%d")
+        count = int(st.group_share_count or 0) if st.group_share_day == day else 0
         st.group_share_day = day
         st.group_share_count = count + 1
         st.last_group_share_at = now
         st.last_group_share_message_id = message_id
         st.share_urge = max(0.0, round(float(st.share_urge) - 0.15, 3))
-        st.last_share_event = None
-        svc.save()
+        if st.last_share_event == pending_event:
+            st.last_share_event = None
+        try:
+            current.save()
+        except (OSError, TypeError, ValueError, RuntimeError):
+            logger.warning("Group share confirmed but not saved")
+            return unsaved
         return {"success": True, "description": "group_shared",
                 "content": f"已经在群里说了：{text[:200]}",
                 "group_share_count": st.group_share_count,
