@@ -19,6 +19,8 @@ from maimai_daily.feelings import describe_feelings
 from maimai_daily.world_due import due_events
 from maimai_daily.sleep_system import DOZE_ENERGY
 from maimai_daily.timeutil import owner_tz
+from maimai_daily.morning_review import morning_preview, morning_window, submit_preview
+from maimai_daily.tools_sleep_review import WakeReview
 from maimai_daily.mc_activity import read_mc_session_signal, sync_minecraft_activity
 
 logger = logging.getLogger(__name__)
@@ -398,6 +400,21 @@ class DailyWatcherMixin:
         last_prompt = st.sleep_review_prompt_at or st.sleep_review_wake_at
         review_due = (wake_at > st.sleep_review_resolved_at and 0 <= now - wake_at <= 6 * 3600
                       and (wake_at != st.sleep_review_wake_at or now - last_prompt >= 3600))
+        if not items and wake_at <= st.sleep_review_resolved_at:
+            return
+        review = WakeReview(self, svc, st)
+        if not review.current():
+            return
+        preview = None
+        if wake_at > st.sleep_review_resolved_at and morning_window(review, now):
+            preview = await morning_preview(review, now)
+            if not review.current():
+                return
+            if wake_at <= st.sleep_review_resolved_at:
+                preview = None
+            elif preview == "":
+                review.resolve()
+            review_due = bool(preview)
         if not items and not review_due:
             return
         rows = []
@@ -408,19 +425,25 @@ class DailyWatcherMixin:
         prompt = "这是内部节拍，不是群聊消息。你刚睡醒；睡着时的消息没有全塞进你现在的上下文。"
         if rows:
             prompt += "刚才叫醒你的：\n" + "\n".join(rows) + "\n"
-        prompt += ("想看睡时群里聊了啥，用 life_sleep_unread 抽样补读：它只先抽几段给你挑，读不读、读哪段你定。"
-                   "想先听个大概就 action='skim' 粗览30-60条（每条只留短摘），可据此自己写个粗略总结；"
-                   "感兴趣再用 action='read' 细看≤30条。"
-                   "乐意的话可以按段号一段段全读；不乐意就只看醒来已带的最近消息，或者不看。"
-                   "想回就回，也可以继续睡；被反复叫醒有点烦的话，抱怨两句也可以。")
-        if await self._proactive_due(prompt, "daily life sleep_catchup"):
-            if self._service is not svc or svc.engine.state is not st or st.last_wake_at != wake_at:
-                return
-            for x in items:
-                x["notified_at"] = now
+        if preview:
+            delivered = await submit_preview(review, prompt + preview)
+        else:
             if review_due:
-                st.sleep_review_wake_at = wake_at
-                st.sleep_review_prompt_at = now
+                prompt += "想看睡时群聊可用 life_sleep_unread 抽样补读，或用 skim 粗览、read 细看。"
+                if len(review.streams) == 1:
+                    prompt += "这次不想再被提醒，可用 life_sleep_unread(action='skip')，之后仍能主动看。"
+            delivered = await self._proactive_due(prompt, "daily life sleep_catchup")
+        if not delivered or not review.current():
+            return
+        for x in items[:5]:
+            x["notified_at"] = now
+        if review_due and wake_at > st.sleep_review_resolved_at:
+            st.sleep_review_wake_at = wake_at
+            st.sleep_review_prompt_at = now
+            if preview:
+                review.resolve()
+                return
+        if items or review_due:
             svc.save()
 
     def _auto_mark_missing_attendance(self, svc, now: float) -> None:

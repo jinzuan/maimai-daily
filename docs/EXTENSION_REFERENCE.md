@@ -1,13 +1,15 @@
-# 接口与拓展参考（v0.1.4）
+# 接口与拓展参考（v0.1.5）
 
 ## 0. 设计愿景（先读）
 
 目标有两条：**给麦麦一条自己的生活线** + **人格驱动的拓展底座**——不同麦麦的人设/环境/数值/周边不同，核心只做中间计算，上面还能挂第三方插件。**外部扩展也是插件**（接 VM 当电脑、控制电脑、玩游戏、做图、搞东西…），让生活线更贴这只机器人。完整愿景、实现边界与提案见 `docs/EXTENSION_BASE.md`。
 
-当前（v0.1.4）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；并已加入 PersonaProfile、Provider 扩展与 hook 接缝，通用 hook bus 仍在演进。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
+当前（v0.1.5）真实可用的是本页列出的接口：`@Tool`、`LifeEngine/DailyService/WorldStore`、`ProviderRegistry`、observer/admin API；并已加入 PersonaProfile、Provider 扩展与 hook 接缝，通用 hook bus 仍在演进。做上层玩家插件时，遵守“单向依赖、独立 data_dir、只用公开接口、可卸载”的约定。
 
 
 > 当前公开接口不是冻结的 SDK ABI；字段/工具签名以仓库代码为准。改扩展时优先走下面这些既有入口，不另建平行状态。
+
+单目标下，`life_sleep_unread(action="skip")` 只结束本次补读提醒，不查询消息。之后仍可用 `samples`、`skim` 或 `read`。`sleep_review_resolved_at` 表示该次提醒已处理，不能据此判断模型是否读过消息或对外回复。
 
 ## 1. 插件入口与生命周期
 

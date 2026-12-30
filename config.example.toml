@@ -33,6 +33,8 @@ model = ""
 [targets]
 # 填入允许主动发言/发说说的聊天流标识，仅部署环境配置
 # EN: Chat-stream IDs allowed to receive proactive messages/posts; configure only in your deployment.
+# 单个群聊目标获准读取历史时，晨起会自动向该会话的模型提交少量睡时摘录。详见 docs/DATA_SAFETY.md。
+# For one authorized group, morning previews send short history excerpts to the model for that chat.
 stream_ids = []
 
 [access]

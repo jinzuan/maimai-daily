@@ -9,11 +9,11 @@
 2. `docs/DATA_SAFETY.md` + `docs/AI_DEPLOYMENT_GUIDE.md` —— 任何部署/更新/恢复/迁移/卸载前**先**按它做。
 3. 本页 → `docs/EXTENSION_REFERENCE.md` → `docs/ARCHITECTURE.md` → 要改的具体模块。
 4. `LICENSE`、`docs/LICENSE_NOTES.md`、`AUTHORS.md` —— 许可 MIT；MaiBot 宿主 GPL-3.0 / SDK LGPL-3.0，不是同一种协议。
-5. 版本规则：`docs/VERSIONING.md` —— 正式 `0.1.4`；内部大版本 `900.x`；前沿 `800.x`。
+5. 版本规则：`docs/VERSIONING.md` —— 正式 `0.1.5`；内部大版本 `900.x`；前沿 `800.x`。
 
 ## 事实卡
 
-- 公开测试版为 **0.1.4**。版本以根目录清单为准，MaiBot 要求纯三段版本号。
+- 公开测试版为 **0.1.5**。版本以根目录清单为准，MaiBot 要求纯三段版本号。
 - 插件 id：`github.jinzuan.maimai-daily`；作者表：`AUTHORS.md`；许可证 MIT。
 - 40 个 `@Tool`（`maimai_daily/tools_*.py`）。`LifeState` 是生活数值的唯一状态；`WorldStore` 是世界。
 - 公开回归测试使用独立临时目录和模拟 SDK，未连接真实宿主。

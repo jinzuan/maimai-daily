@@ -45,7 +45,7 @@ class PublicReliability(unittest.IsolatedAsyncioTestCase):
 
     def test_package_identity_and_permission(self):
         self.assertEqual(MANIFEST["id"], "github.jinzuan.maimai-daily")
-        self.assertEqual(MANIFEST["version"], "0.1.4")
+        self.assertEqual(MANIFEST["version"], "0.1.5")
         self.assertIn("message.get_by_time_in_chat", MANIFEST["capabilities"])
 
     async def test_history_retry_only_commits_success(self):

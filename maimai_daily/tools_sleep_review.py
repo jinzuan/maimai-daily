@@ -1,7 +1,6 @@
 """v0.80: 醒后睡眠消息抽样——不看全部；想全读可自己按段读。"""
 from __future__ import annotations
 
-import logging
 import math
 import random
 from typing import Any
@@ -17,7 +16,6 @@ except ImportError:
             return fn
         return deco
 
-logger = logging.getLogger(__name__)
 SEGMENT_SIZE = 12
 SAMPLE_COUNT = 4
 MAX_READ = 30
@@ -76,9 +74,26 @@ def _normalize_message(m: Any) -> dict[str, Any] | None:
     return {"ts": ts, "who": who, "text": text, "message_id": str(m.get("message_id") or "")}
 
 
+def _matches_group_stream(message: dict, stream: str) -> bool:
+    """宿主可能只返回正文。若明确带会话信息，必须和查询目标一致。"""
+    for layer in (message, message.get("message_info", {})):
+        if not isinstance(layer, dict):
+            return False
+        if any(k in layer and layer[k] != stream for k in ("stream_id", "session_id", "chat_id")):
+            return False
+        if (layer.get("is_private") or layer.get("is_group") is False
+                or str(layer.get("message_type", "")).strip().lower() == "private"
+                or ("group_info" in layer and not layer["group_info"])):
+            return False
+    return True
+
+
 def _extract_messages(result: Any) -> list[dict[str, Any]] | None:
     if isinstance(result, dict):
-        if result.get("success", True) is not True or result.get("error"):
+        if (result.get("success", True) is not True or result.get("error")
+                or result.get("retcode") not in (None, 0, "0")
+                or result.get("error_code") not in (None, 0, "0", "")
+                or str(result.get("status") or "").strip().lower() not in ("", "ok", "success")):
             return None
         result = result.get("messages")
     if not isinstance(result, list) or any(not isinstance(row, dict) for row in result):
@@ -88,12 +103,59 @@ def _extract_messages(result: Any) -> list[dict[str, Any]] | None:
 
 def _review_stream(config: Any, kwargs: dict[str, Any]) -> str:
     targets = configured_streams(config)
-    supplied = {str(kwargs.get(key) or "").strip() for key in ("stream_id", "session_id")} - {""}
+    sources = [kwargs[k] for k in ("stream_id", "session_id", "chat_id") if k in kwargs]
+    if any(not isinstance(source, str) or not source.strip() for source in sources):
+        return ""
+    supplied = {source.strip() for source in sources}
     if not supplied and len(targets) == 1:
         return targets[0]
     if len(supplied) == 1 and supplied.issubset(targets):
         return supplied.pop()
     return ""
+
+
+def _sleep_window(st: Any) -> tuple[float, float]:
+    log = st.sleep_log
+    if not isinstance(log, list) or not log or not isinstance(log[-1], dict):
+        return 0.0, 0.0
+    try:
+        start, end = float(log[-1]["start"]), float(log[-1]["end"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return 0.0, 0.0
+    return (start, end) if 0 < start < end and math.isfinite(end) else (0.0, 0.0)
+
+
+class WakeReview:
+    """等待宿主查询、投递期间，配置和最近一次醒来都可能变化。"""
+
+    def __init__(self, owner, svc, st):
+        self.owner = owner
+        self.svc = svc
+        self.state = st
+        self.wake_at = st.last_wake_at
+        self.window = _sleep_window(st)
+        self.streams = configured_streams(owner.config)
+
+    def current(self) -> bool:
+        st = self.state
+        return (self.owner._service is self.svc and self.owner.config.plugin.enabled
+                and not getattr(self.svc, "closed", False)
+                and self.svc.engine.state is st and st.sleep.stage == "awake"
+                and st.last_wake_at == self.wake_at and _sleep_window(st) == self.window
+                and configured_streams(self.owner.config) == self.streams)
+
+    def resolve(self) -> bool:
+        """只记停止提醒的时间，不保存历史内容。"""
+        previous = self.state.sleep_review_resolved_at
+        if self.wake_at <= previous:
+            return True
+        self.state.sleep_review_resolved_at = self.wake_at
+        try:
+            self.svc.save()
+        except (OSError, ValueError, RuntimeError, TypeError):
+            self.state.sleep_review_resolved_at = previous
+            return False
+        return True
 
 
 def _chunk_messages(rows: list[dict[str, Any]], size: int = SEGMENT_SIZE) -> list[list[dict[str, Any]]]:
@@ -130,38 +192,31 @@ class SleepReviewToolsMixin:
             result = await self.ctx.message.get_by_time_in_chat(
                 stream_id, start_time=float(start), end_time=float(end), limit=limit,
                 limit_mode=limit_mode, filter_mai=True, filter_command=True)
-        except Exception as exc:
-            logger.warning("sleep unread query failed: %s", type(exc).__name__)
+        except Exception:
+            # 宿主异常可能包含原消息或会话标识。
+            return None
+        if isinstance(result, dict) and not _matches_group_stream(result, stream_id):
             return None
         return _extract_messages(result)
 
     async def _sleep_unread_messages(self, svc: Any, stream: str) -> tuple[list[dict[str, Any]], float, float] | None:
         """Return only complete pages from this session and this sleep interval."""
         st = svc.engine.state
-        row = (st.sleep_log or [{}])[-1]
-        if not isinstance(row, dict):
+        review = WakeReview(self, svc, st)
+        start, end = review.window
+        if not start or stream not in review.streams or not review.current():
             return None
-        try:
-            start, end = float(row.get("start") or 0), float(row.get("end") or 0)
-        except (TypeError, ValueError):
-            return None
-        if not (0 < start < end and math.isfinite(end)):
-            return None
-        key = (stream, start, end)
+        key = (stream, start, end, review.wake_at)
         cache = getattr(self, "_sleep_unread_cache", None)
-        if cache and cache["key"] == key:
+        if (cache and cache.get("service") is svc and cache.get("state") is st
+                and cache["key"] == key):
             return cache["rows"], start, end
-
-        def active() -> bool:
-            return (self._service is svc and self.config.plugin.enabled and svc.engine.state is st
-                    and st.sleep.stage == "awake" and st.sleep_log and st.sleep_log[-1] is row
-                    and stream in configured_streams(self.config))
 
         found = {}
         stop = end
         while stop > start:
             page = await self._sleep_history_query(stream, start, stop, PAGE_SIZE, "latest")
-            if page is None or not active():
+            if page is None or not review.current():
                 return None
             if not page:
                 break
@@ -175,11 +230,13 @@ class SleepReviewToolsMixin:
                 if not start <= earliest <= stop:
                     return None
                 tied = await self._sleep_history_query(stream, earliest, earliest, 0, "earliest")
-                if tied is None or not active():
+                if tied is None or not review.current():
                     return None
                 page = page + tied
                 stop = math.nextafter(earliest, -math.inf)
             for message in page:
+                if not _matches_group_stream(message, stream):
+                    continue
                 item = _normalize_message(message)
                 if item is not None and start <= item["ts"] <= end:
                     ident = item["message_id"] or (item["ts"], item["who"], item["text"])
@@ -188,13 +245,14 @@ class SleepReviewToolsMixin:
                 break
 
         rows = sorted(found.values(), key=lambda m: (m["ts"], m["message_id"]))
-        self._sleep_unread_cache = {"key": key, "rows": rows}
+        self._sleep_unread_cache = {"service": svc, "state": st, "key": key, "rows": rows}
         return rows, start, end
 
     @Tool(
         "life_sleep_unread",
         brief_description="醒后补看睡时群聊：抽样/粗览30-60条，感兴趣再细看",
         detailed_description=("只在醒来后用。睡着期间的消息不会全塞进你当前上下文；"
+                              "单目标会话可用 action=skip 停止本次补读提醒，不查询消息，之后仍可主动查看。"
                               "life_sleep_unread 默认 action=samples 会从整个睡眠区间抽4段预览，"
                               "按时间顺序从1到N编号，你可以读任意范围（如 start=20 end=30），"
                               "看完再读下一段或扩回来都行，没有规定要全读——没兴趣就停，"
@@ -205,7 +263,7 @@ class SleepReviewToolsMixin:
                               "每条带 message_id；想回哪条就用 reply 工具 msg_id=那个 message_id。"
                               "action=samples + offset 换一组抽样。"),
         parameters={
-            "action": {"type": "string", "description": "samples（默认）/ read（细看≤30）/ skim（粗览≤60）"},
+            "action": {"type": "string", "description": "samples（默认）/ read（细看≤30）/ skim（粗览≤60）/ skip"},
             "segment_id": {"type": "integer", "description": "read 的抽样段号，从0开始（可改用start/end）"},
             "start": {"type": "integer", "description": "read/skim 的起始序号（含），从1开始"},
             "end": {"type": "integer", "description": "read/skim 的结束序号（含），从1开始"},
@@ -225,24 +283,31 @@ class SleepReviewToolsMixin:
         if not stream:
             return {"success": False, "description": "sleep_unread_no_stream",
                     "error": "无法确定获准补读的当前会话。"}
+        review = WakeReview(self, svc, svc.engine.state)
+        if str(action).strip().lower() == "skip":
+            if len(review.streams) != 1:
+                return {"success": False, "description": "sleep_unread_no_stream",
+                        "error": "仅配置一个目标会话时才能跳过本次提醒。"}
+            if (type(review.wake_at) not in (int, float) or not 0 < review.wake_at <= svc.clock()
+                    or not review.current() or not 0 <= review.state.sleep_review_resolved_at <= review.wake_at
+                    or (review.state.sleep_log and review.window[1] != review.wake_at)):
+                return {"success": False, "description": "sleep_unread_no_wake",
+                        "error": "无法确认本次醒来，未更改提醒。"}
+            if not review.resolve():
+                return {"success": False, "description": "state_error", "state_saved": False,
+                        "error": "未能保存，稍后可重试 skip。"}
+            return {"success": True, "description": "sleep_unread_skipped",
+                    "content": "本次醒来不再提醒补读。没有查询群消息，之后仍可主动查看。"}
         if not svc.engine.state.sleep_log and not svc.engine.state.last_wake_at:
             return {"success": True, "description": "sleep_unread_empty", "content": "还没有上一段睡眠记录。"}
         history = await self._sleep_unread_messages(svc, stream)
-        if history is None:
+        if history is None or not review.current():
             return {"success": False, "description": "sleep_unread_query_failed",
                     "error": "暂时读不到完整的睡眠消息，可稍后再试。"}
         rows, sleep_start, sleep_end = history
         result = self._review_result(rows, sleep_start, sleep_end, action, segment_id, offset, start, end)
-        st = svc.engine.state
-        if result["success"] and st.last_wake_at > st.sleep_review_resolved_at:
-            previous = st.sleep_review_resolved_at
-            st.sleep_review_resolved_at = st.last_wake_at
-            try:
-                svc.save()
-            except (OSError, ValueError, RuntimeError, TypeError):
-                st.sleep_review_resolved_at = previous
-                logger.warning("Sleep review could not be saved")
-                result["state_saved"] = False
+        if result["success"] and not review.resolve():
+            result["state_saved"] = False
         return result
 
     @staticmethod
@@ -250,7 +315,7 @@ class SleepReviewToolsMixin:
                        segment_id: int, offset: int, start: int | None, end: int | None) -> dict[str, Any]:
         a = str(action or "samples").strip().lower()
         if a not in ("read", "skim", "samples"):
-            return {"success": False, "description": "bad_action", "error": "action 只能是 samples / read / skim。"}
+            return {"success": False, "description": "bad_action", "error": "action 只能是 samples / read / skim / skip。"}
         if not rows:
             return {"success": True, "description": "sleep_unread_empty",
                     "content": "上一段睡眠里没有可读的群消息。"}
